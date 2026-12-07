@@ -38,6 +38,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "fake-indexeddb": "^6.2.4",
+    "fflate": "^0.8.4",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
