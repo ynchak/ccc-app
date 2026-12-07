@@ -13,9 +13,6 @@ import {
   loadDatasets,
   loadGroups,
   loadProducts,
-  getLlmCacheMany,
-  putLlmCacheMany,
-  type LlmCacheEntry,
   putGroups,
   putProducts,
   renameDataset as dbRenameDataset,
@@ -36,41 +33,20 @@ import {
   unescapeTitle,
 } from "@/lib/grouping/title-text";
 import { normalizeGroupNumbers } from "@/lib/grouping/numbering";
-import {
-  LlmNotConfiguredError,
-  LlmRequestError,
-  cleanTitlesBatch,
-  fetchCleanupStatus,
-} from "@/lib/llm/client";
-import {
-  finalizeCleanTitle,
-  normalizeTitleAfterLlm,
-  normalizeTitleBeforeLlm,
-  LEGACY_CLEANUP_PROMPT_VERSIONS,
-  type CleanTitleInput,
-  type CleanTitleResult,
-} from "@/lib/llm/title-cleanup";
+import { LlmNotConfiguredError, fetchCleanupStatus } from "@/lib/llm/client";
 import { applySuggestedColors } from "@/lib/llm/color-suggestions";
-import { usageCost } from "@/lib/ai-cost";
 import { MAX_AI_CLEANUP_RUNS } from "@/lib/ai-limits";
-import { chunkArray, runPool } from "@/lib/pool";
-import { retryTransient } from "@/lib/retry";
+import { applyCleanedTitles, mergeIdenticalTitles } from "@/lib/cleanup/apply";
+import type { CostMeter } from "@/lib/cleanup/cost";
+import { runJevStage } from "@/lib/cleanup/jev";
 import {
-  JevNotConfiguredError,
-  JevRequestError,
-  fetchJevStatus,
-  matchPairsBatch,
-} from "@/lib/jev/client";
-import { buildJevGroupProfile, generateCandidatePairs } from "@/lib/jev/candidates";
+  buildCleanupInputs,
+  cleanTitles,
+  cleanupCandidates,
+} from "@/lib/cleanup/titles";
 import { mergeGroupsByArticleCode } from "@/lib/jev/code-merge";
 import { applyJevDecisions } from "@/lib/jev/merge";
-import type {
-  CandidatePair,
-  JevGroupProfile,
-  JevPair,
-  JevPairResult,
-  MergeSuggestion,
-} from "@/lib/jev/types";
+import type { MergeSuggestion } from "@/lib/jev/types";
 import {
   DEFAULT_CARD_WIDTH,
   normalizeCardWidth,
@@ -505,56 +481,6 @@ function absorbDuplicates(
   }
   for (const duplicate of duplicates) groups.delete(duplicate.id);
   dropEmptiedGroups(groups, before, targetId);
-}
-
-const CLEANUP_BATCH_SIZE = 10;
-// 8 потоков: на 85 группах ~13.4 с вместо ~18.2 с при 6, на 400 группах
-// без 429. Больше 8 не даёт выигрыша, 20 групп в батче — только +max_tokens.
-const CLEANUP_CONCURRENCY = 8;
-const JEV_BATCH_SIZE = 10;
-const JEV_CONCURRENCY = 3;
-/** Повторный проход по парам, на которые Jev не ответил. */
-const JEV_RETRY_BATCH_SIZE = 5;
-const JEV_RETRY_CONCURRENCY = 2;
-
-/** Строит профили групп и пары для Jev. */
-function buildJevPairs(
-  groups: Map<number, Group>,
-  products: Map<number, Product>,
-  candidates: CandidatePair[],
-): JevPair[] {
-  const profiles = new Map<number, JevGroupProfile>();
-  for (const group of groups.values()) {
-    const profile = buildJevGroupProfile(group, products);
-    if (profile) profiles.set(group.id, profile);
-  }
-
-  return candidates
-    .map((pair) => {
-      const a = profiles.get(pair.aId);
-      const b = profiles.get(pair.bId);
-      return a && b ? { a, b } : null;
-    })
-    .filter((pair): pair is JevPair => pair !== null);
-}
-
-/** Ключ кэша очистки названия. */
-function cleanupCacheKey(
-  input: CleanTitleInput,
-  model: string,
-  promptVersion: string,
-): string {
-  return JSON.stringify({
-    model,
-    promptVersion,
-    title: input.title,
-    brand: input.brand ?? "",
-    article: input.article ?? "",
-    size: input.size ?? "",
-    color: input.color ?? "",
-    height: input.height ?? "",
-    category: input.category ?? "",
-  });
 }
 
 /**
@@ -1488,60 +1414,40 @@ export const useAppStore = create<AppState>()(
     async cleanTitlesWithLlm(onProgress, options) {
       const state = get();
       const datasetId = state.activeDatasetId;
-      const candidates = [...state.groups.values()].filter(
-        (group) =>
-          group.titleSource !== "manual" &&
-          !group.manual &&
-          group.title.trim(),
-      );
+      const candidates = cleanupCandidates(state.groups.values());
       const total = candidates.length;
-      if (total === 0) {
-        return emptyCleanupResult(0);
+      if (total === 0) return emptyCleanupResult(0);
+
+      const activeDataset = () =>
+        get().datasets.find((item) => item.id === datasetId);
+      if (
+        options?.countRun &&
+        (activeDataset()?.aiCleanupRuns ?? 0) >= MAX_AI_CLEANUP_RUNS
+      ) {
+        throw new Error("Ліміт ручних очищень для цього файлу вичерпано.");
       }
 
-      if (options?.countRun) {
-        const dataset = get().datasets.find(
-          (item) => item.id === datasetId,
-        );
-        const used = dataset?.aiCleanupRuns ?? 0;
-        if (used >= MAX_AI_CLEANUP_RUNS) {
-          throw new Error(
-            "Ліміт ручних очищень для цього файлу вичерпано.",
-          );
-        }
-      }
-
+      // Пока шли запросы, пользователь мог переключить или удалить файл.
+      const isCancelled = () => get().activeDatasetId !== datasetId;
       // Стоимость запросов к ИИ. Записывается в finally, чтобы не потерять
       // уже оплаченные запросы при раннем выходе или ошибке.
-      let costUsd = 0;
+      const cost: CostMeter = { usd: 0 };
+      const notConfigured = () =>
+        emptyCleanupResult(total, { jevSkipped: true, skipped: true });
+
       set({ isLoading: true });
       try {
         let status;
         try {
           status = await fetchCleanupStatus();
         } catch (error) {
-          if (error instanceof LlmNotConfiguredError) {
-            return emptyCleanupResult(total, {
-              jevSkipped: true,
-              skipped: true,
-            });
-          }
+          if (error instanceof LlmNotConfiguredError) return notConfigured();
           throw error;
         }
-
-        if (!status.configured) {
-          return emptyCleanupResult(total, {
-            jevSkipped: true,
-            skipped: true,
-          });
-        }
+        if (!status.configured) return notConfigured();
 
         if (options?.countRun && datasetId !== null) {
-          const dataset = get().datasets.find(
-            (item) => item.id === datasetId,
-          );
-          const used = dataset?.aiCleanupRuns ?? 0;
-          const nextRuns = used + 1;
+          const nextRuns = (activeDataset()?.aiCleanupRuns ?? 0) + 1;
           await updateDatasetCleanupRuns(datasetId, nextRuns);
           set({
             datasets: get().datasets.map((item) =>
@@ -1552,163 +1458,31 @@ export const useAppStore = create<AppState>()(
           });
         }
 
-        const inputs: CleanTitleInput[] = candidates.map((group) => {
-          const first = state.products.get(group.productIds[0]);
-          return {
-            id: String(group.id),
-            title: normalizeTitleBeforeLlm(group.title),
-            brand: first?.producersTitle || undefined,
-            article: first?.goodsArticle || undefined,
-            size: first?.size || undefined,
-            color: first?.color || undefined,
-            height: first?.height || undefined,
-            category: group.categoryTitle || undefined,
-          };
-        });
-
-        const results = new Map<string, CleanTitleResult>();
-        const uncached: CleanTitleInput[] = [];
-        const promptVersions = [
-          status.promptVersion,
-          ...LEGACY_CLEANUP_PROMPT_VERSIONS,
-        ];
-
-        // Весь кэш читаем одной транзакцией: по ключу на каждую пару
-        // «название × версия промпта». Берём самую свежую найденную версию.
-        const cachedEntries = await getLlmCacheMany(
-          inputs.flatMap((input) =>
-            promptVersions.map((version) =>
-              cleanupCacheKey(input, status.model, version),
-            ),
-          ),
+        // 1. Очистка названий через LLM (с кэшем).
+        const cleaned = await cleanTitles(
+          buildCleanupInputs(candidates, state.products),
+          status,
+          cost,
+          onProgress,
         );
-        const cacheUpdates: LlmCacheEntry[] = [];
-
-        for (const [inputIndex, input] of inputs.entries()) {
-          let cached: LlmCacheEntry | undefined;
-          let cachedVersion: string | null = null;
-          for (const [versionIndex, version] of promptVersions.entries()) {
-            cached =
-              cachedEntries[inputIndex * promptVersions.length + versionIndex];
-            if (cached) {
-              cachedVersion = version;
-              break;
-            }
-          }
-
-          if (!cached) {
-            uncached.push(input);
-            continue;
-          }
-
-          // Старый кэш мог сохранить название с цветом. Дочищаем локально,
-          // без повторного запроса к LLM.
-          const finalized = finalizeCleanTitle(cached.cleanedTitle, input);
-          const removed = [
-            ...new Set([...cached.removed, ...finalized.removed]),
-          ];
-          const color = finalized.color ?? cached.color;
-
-          results.set(input.id, {
-            id: input.id,
-            title: finalized.title,
-            originalTitle: input.title,
-            removed,
-            color,
-            confidence: cached.confidence,
-          });
-
-          if (
-            cachedVersion !== status.promptVersion ||
-            finalized.title !== cached.cleanedTitle
-          ) {
-            cacheUpdates.push({
-              ...cached,
-              key: cleanupCacheKey(input, status.model, status.promptVersion),
-              cleanedTitle: finalized.title,
-              removed,
-              color,
-              promptVersion: status.promptVersion,
-              createdAt: Date.now(),
-            });
-          }
-        }
-
-        await putLlmCacheMany(cacheUpdates);
-
-        let processed = results.size;
-        onProgress?.(processed, total);
-        let failed = 0;
-
-        // Общий флаг: если LLM не настроена, останавливаем все потоки,
-        // а не только тот, который получил ошибку.
-        let llmNotConfigured = false;
-        await runPool(
-          chunkArray(uncached, CLEANUP_BATCH_SIZE),
-          CLEANUP_CONCURRENCY,
-          async (batch) => {
-            try {
-              const data = await retryTransient(
-                () => cleanTitlesBatch(batch),
-                (error) =>
-                  error instanceof LlmRequestError &&
-                  (error.status === 429 || error.status >= 500),
-              );
-              costUsd += usageCost(data.usage);
-              const entries: LlmCacheEntry[] = [];
-              for (const result of data.results) {
-                results.set(result.id, result);
-                const input = batch.find((item) => item.id === result.id);
-                if (!input) continue;
-                entries.push({
-                  key: cleanupCacheKey(input, status.model, status.promptVersion),
-                  cleanedTitle: result.title,
-                  removed: result.removed,
-                  color: result.color,
-                  confidence: result.confidence,
-                  model: status.model,
-                  promptVersion: status.promptVersion,
-                  createdAt: Date.now(),
-                });
-              }
-              await putLlmCacheMany(entries);
-            } catch (error) {
-              if (error instanceof LlmNotConfiguredError) {
-                llmNotConfigured = true;
-                return;
-              }
-              if (error instanceof LlmRequestError && error.status === 401) {
-                throw error;
-              }
-              failed += batch.length;
-            }
-
-            processed += batch.length;
-            onProgress?.(Math.min(processed, total), total);
-          },
-          () => llmNotConfigured,
-        );
-        if (llmNotConfigured) {
+        if (cleaned.notConfigured) return notConfigured();
+        if (isCancelled()) {
           return emptyCleanupResult(total, {
-            jevSkipped: true,
-            skipped: true,
-          });
-        }
-
-        // Пока шли запросы, пользователь мог переключить или удалить файл.
-        if (get().activeDatasetId !== datasetId) {
-          return emptyCleanupResult(total, {
-            costUsd,
+            costUsd: cost.usd,
             failed: total,
           });
         }
 
+        // 2. Цвета из названий — по желанию.
         let products = state.products;
         let colorsSuggested = 0;
         if (options?.suggestColors) {
           const titleColors = new Map<number, string | undefined>();
           for (const group of state.groups.values()) {
-            titleColors.set(group.id, results.get(String(group.id))?.color);
+            titleColors.set(
+              group.id,
+              cleaned.results.get(String(group.id))?.color,
+            );
           }
           const applied = applySuggestedColors(
             state.groups.values(),
@@ -1722,223 +1496,53 @@ export const useAppStore = create<AppState>()(
           }
         }
 
+        // 3. Новые названия и слияние совпавших.
         let next = new Map(state.groups);
-        let cleanedCount = 0;
-        for (const group of candidates) {
-          const result = results.get(String(group.id));
-          const title = result
-            ? normalizeTitleAfterLlm(
-                normalizeTitleBeforeLlm(result.title.trim()),
-              )
-            : "";
-          if (!title || title === group.title) continue;
-          next.set(group.id, {
-            ...group,
-            title,
-            titleKey: normalizeTitle(title),
-            titleSource: "llm",
-          });
-          cleanedCount++;
-        }
+        const cleanedCount = applyCleanedTitles(
+          next,
+          candidates,
+          cleaned.results,
+        );
+        const merged = mergeIdenticalTitles(next, state.products);
 
-        // После очистки названия могут совпасть — сливаем автоматические группы.
-        const buckets = new Map<string, Group[]>();
-        for (const group of next.values()) {
-          if (group.titleSource === "manual" || group.manual) continue;
-          const key = `${group.categoryId}\u0000${group.titleKey}`;
-          const bucket = buckets.get(key);
-          if (bucket) bucket.push(group);
-          else buckets.set(key, [group]);
-        }
-
-        let merged = 0;
-        for (const bucket of buckets.values()) {
-          if (bucket.length < 2) continue;
-          bucket.sort((a, b) => a.number - b.number);
-          const target = bucket[0];
-          const productIds = sortProductIds(
-            [...new Set(bucket.flatMap((group) => group.productIds))],
-            state.products,
-          );
-          next.set(target.id, { ...target, productIds });
-          for (const source of bucket.slice(1)) {
-            next.delete(source.id);
-            merged++;
-          }
-        }
-
-        // Группы с одинаковым articleBase в одной категории и бренде
+        // 4. Группы с одинаковым articleBase в одной категории и бренде
         // объединяем без Jev.
         const articleMerged = mergeGroupsByArticleCode(next, state.products);
         next = articleMerged.groups;
         const codeMerged = articleMerged.merged;
 
-        // Второй слой: Jev проверяет пары групп, у которых разные названия,
-        // но которые могут быть вариантами одной модели.
+        // 5. Jev проверяет пары с разными названиями, но, возможно, одной
+        // моделью.
+        const jev = await runJevStage(next, state.products, cost, {
+          onProgress: options?.onModelProgress,
+          isCancelled,
+        });
+        const jevCounts = {
+          jevSkipped: jev.skipped,
+          jevFailed: jev.failed,
+          jevCandidates: jev.candidates,
+          jevPairs: jev.pairs,
+          jevAnswered: jev.answered,
+        };
+        if (jev.cancelled) {
+          return emptyCleanupResult(total, {
+            costUsd: cost.usd,
+            failed: total,
+            ...jevCounts,
+          });
+        }
+
         let modelMerged = 0;
         let suggestions: MergeSuggestion[] = [];
-        let jevSkipped = false;
-        let jevFailed = false;
-        let jevCandidateCount = 0;
-        let jevPairCount = 0;
-        let jevAnswered = 0;
-
-        try {
-          const jevStatus = await fetchJevStatus();
-          if (!jevStatus.configured) {
-            jevSkipped = true;
-          } else {
-            const candidatePairs = generateCandidatePairs(
-              next.values(),
-              state.products,
-            );
-            jevCandidateCount = candidatePairs.length;
-            const jevPairs = buildJevPairs(next, state.products, candidatePairs);
-            jevPairCount = jevPairs.length;
-
-            if (jevPairs.length > 0) {
-              options?.onModelProgress?.(0, jevPairs.length);
-              const decisions: JevPairResult[] = [];
-              const answeredKeys = new Set<string>();
-
-              const pairKey = (aId: string | number, bId: string | number) => {
-                const a = Number(aId);
-                const b = Number(bId);
-                return a < b ? `${a}:${b}` : `${b}:${a}`;
-              };
-
-              const rememberAnswers = (results: JevPairResult[]) => {
-                for (const result of results) {
-                  const key = pairKey(result.aId, result.bId);
-                  if (answeredKeys.has(key)) continue;
-                  answeredKeys.add(key);
-                  decisions.push(result);
-                }
-                jevAnswered = answeredKeys.size;
-              };
-
-              /**
-               * Отправляет пары батчами. Ошибки отдельных батчей не
-               * фатальны: пары, на которые не пришёл ответ, попадут в
-               * повторный проход.
-               */
-              const runBatches = async (
-                pairs: JevPair[],
-                batchSize: number,
-                concurrency: number,
-              ) => {
-                // jevSkipped общий для всех потоков: если Jev не настроен,
-                // останавливаются все, а не только один.
-                await runPool(
-                  chunkArray(pairs, batchSize),
-                  concurrency,
-                  async (batch) => {
-                    try {
-                      const data = await retryTransient(
-                        () => matchPairsBatch(batch),
-                        (error) =>
-                          error instanceof JevRequestError &&
-                          (error.status === 429 || error.status >= 500),
-                      );
-                      costUsd += usageCost(data.usage);
-                      rememberAnswers(data.results);
-                      options?.onModelProgress?.(
-                        Math.min(jevAnswered, jevPairs.length),
-                        jevPairs.length,
-                      );
-                    } catch (error) {
-                      if (error instanceof JevNotConfiguredError) {
-                        jevSkipped = true;
-                        return;
-                      }
-                      if (
-                        error instanceof JevRequestError &&
-                        error.status === 401
-                      ) {
-                        throw error;
-                      }
-                    }
-                  },
-                  () => jevSkipped,
-                );
-              };
-
-              await runBatches(jevPairs, JEV_BATCH_SIZE, JEV_CONCURRENCY);
-
-              if (get().activeDatasetId !== datasetId) {
-                return emptyCleanupResult(total, {
-                  costUsd,
-                  failed: total,
-                  jevSkipped,
-                  jevFailed,
-                  jevCandidates: jevCandidateCount,
-                  jevPairs: jevPairCount,
-                  jevAnswered,
-                });
-              }
-
-              const missingPairs = jevPairs.filter(
-                (pair) => !answeredKeys.has(pairKey(pair.a.id, pair.b.id)),
-              );
-              if (missingPairs.length > 0 && !jevSkipped) {
-                await runBatches(
-                  missingPairs,
-                  JEV_RETRY_BATCH_SIZE,
-                  JEV_RETRY_CONCURRENCY,
-                );
-
-                if (get().activeDatasetId !== datasetId) {
-                  return emptyCleanupResult(total, {
-                    costUsd,
-                    failed: total,
-                    jevSkipped,
-                    jevFailed,
-                    jevCandidates: jevCandidateCount,
-                    jevPairs: jevPairCount,
-                    jevAnswered,
-                  });
-                }
-              }
-
-              const stillMissing = jevPairs.filter(
-                (pair) => !answeredKeys.has(pairKey(pair.a.id, pair.b.id)),
-              );
-              if (!jevSkipped && stillMissing.length > 0) {
-                jevFailed = true;
-                console.warn(
-                  `[jev] ${stillMissing.length} з ${jevPairs.length} пар без відповіді:`,
-                  stillMissing
-                    .slice(0, 10)
-                    .map((pair) => `${pair.a.title} ↔ ${pair.b.title}`),
-                );
-              }
-
-              options?.onModelProgress?.(
-                Math.min(jevAnswered, jevPairs.length),
-                jevPairs.length,
-              );
-
-              if (decisions.length > 0) {
-                const applied = applyJevDecisions(
-                  next,
-                  decisions,
-                  state.products,
-                );
-                next = applied.groups;
-                modelMerged = applied.merged;
-                suggestions = applied.suggestions;
-              }
-            }
-          }
-        } catch (error) {
-          if (error instanceof JevRequestError && error.status === 401) {
-            throw error;
-          }
-          if (error instanceof JevNotConfiguredError) {
-            jevSkipped = true;
-          } else {
-            jevFailed = true;
-          }
+        if (jev.decisions.length > 0) {
+          const applied = applyJevDecisions(
+            next,
+            jev.decisions,
+            state.products,
+          );
+          next = applied.groups;
+          modelMerged = applied.merged;
+          suggestions = applied.suggestions;
         }
 
         if (cleanedCount > 0 || merged > 0 || codeMerged > 0 || modelMerged > 0) {
@@ -1966,17 +1570,14 @@ export const useAppStore = create<AppState>()(
           codeMerged,
           modelMerged,
           colorsSuggested,
-          costUsd,
+          costUsd: cost.usd,
           suggestions,
-          failed,
-          jevSkipped,
-          jevFailed,
-          jevCandidates: jevCandidateCount,
-          jevPairs: jevPairCount,
-          jevAnswered,
+          failed: cleaned.failed,
+          ...jevCounts,
           skipped: false,
         };
       } finally {
+        const costUsd = cost.usd;
         if (costUsd > 0 && datasetId !== null) {
           try {
             await updateDatasetAiCost(datasetId, costUsd);
