@@ -204,8 +204,3 @@ export type NewGroup = Omit<Group, "id">;
 /** Группа для массовой записи: datasetId проставит хранилище. */
 export type NewGroupForDataset = Omit<Group, "id" | "datasetId">;
 
-/** Строка файла, разобранная в разрешённые поля. */
-export interface ParsedRow {
-  values: Record<ColumnField, string | null>;
-  imageUrls: string[];
-}

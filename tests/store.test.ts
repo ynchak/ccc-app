@@ -128,7 +128,7 @@ test("store: импорт, переименование, перенос, уда�
   const movedProductId = source.productIds[0];
 
   assert.equal(
-    await useAppStore.getState().moveProduct(movedProductId, target.id),
+    await useAppStore.getState().moveProducts([movedProductId], target.id),
     true,
   );
   state = useAppStore.getState();
@@ -154,7 +154,7 @@ test("store: импорт, переименование, перенос, уда�
     assert.equal(
       await useAppStore
         .getState()
-        .moveProduct(groupA.productIds[0], groupB.id),
+        .moveProducts([groupA.productIds[0]], groupB.id),
       false,
     );
   }

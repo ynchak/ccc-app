@@ -147,10 +147,7 @@ export async function saveDataset(
   const productStore = tx.objectStore("products");
   const groupStore = tx.objectStore("groups");
 
-  // Все запросы отправляем сразу, не дожидаясь каждого по отдельности:
-  // так импорт больших файлов проходит заметно быстрее.
-  const datasetRequest = datasetStore.add(dataset as Dataset);
-  const datasetId = (await datasetRequest) as number;
+  const datasetId = (await datasetStore.add(dataset as Dataset)) as number;
 
   // Все запросы товаров и групп отправляем сразу, не дожидаясь каждого:
   // так импорт больших файлов проходит заметно быстрее.
@@ -279,12 +276,6 @@ export async function addGroup(group: NewGroup): Promise<number> {
   return (await db.add("groups", group as Group)) as number;
 }
 
-/** Записывает изменённую группу. */
-export async function putGroup(group: Group): Promise<void> {
-  const db = await getDb();
-  await db.put("groups", group);
-}
-
 /** Записывает несколько групп одной транзакцией. */
 export async function putGroups(groups: Group[]): Promise<void> {
   if (groups.length === 0) return;
@@ -304,11 +295,6 @@ export async function putProducts(products: Product[]): Promise<void> {
   await tx.done;
 }
 
-export async function deleteGroup(groupId: number): Promise<void> {
-  const db = await getDb();
-  await db.delete("groups", groupId);
-}
-
 /**
  * Записывает изменённые и удаляет убранные группы одной транзакцией, чтобы
  * при сбое не остаться с наполовину применённым изменением.
@@ -324,16 +310,6 @@ export async function writeGroupsDiff(
     ...changed.map((group) => tx.store.put(group)),
     ...removedIds.map((groupId) => tx.store.delete(groupId)),
   ]);
-  await tx.done;
-}
-
-/** Удаляет несколько групп одной транзакцией. */
-export async function deleteGroups(groupIds: number[]): Promise<void> {
-  if (groupIds.length === 0) return;
-  const db = await getDb();
-  const tx = db.transaction("groups", "readwrite");
-  const store = tx.objectStore("groups");
-  await Promise.all(groupIds.map((groupId) => store.delete(groupId)));
   await tx.done;
 }
 

@@ -703,7 +703,7 @@ export function CategoryApp() {
       const count = await exportUnifiedXlsx(
         [...products.values()],
         activeDataset.name,
-        { clusters: [...clusters.values()] },
+        { flow: "categories", clusters: [...clusters.values()] },
       );
       if (count === 0) notify("Немає змінених категорій для експорту", "error");
       else notify(`Експортовано змінених товарів: ${count}`, "success");

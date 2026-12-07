@@ -13,13 +13,14 @@
 - [x] Lint: неиспользуемый импорт `DropdownMenuSeparator` в `category-group-dialog.tsx`; `setState` в `useEffect` в `components/categories/bulk-rename-dialog.tsx:58` — считать `regexError` через `useMemo`.
 - [x] **Найдено при правке: цвет по блокам** — `handleSaveColor` в `category-group-dialog.tsx` перебирает цветовые блоки, но вызывает `updateClusterColor(cluster.id, color)` для всего кластера, поэтому последний блок перезаписывает цвет у всех товаров. Нужен метод стора, который меняет цвет конкретных товаров (`productIds` блока).
 
-## Этап 2 — мёртвый код
+## Этап 2 — мёртвый код ✅
 
-- [ ] `lib/store/category-store.ts`: удалить `search`, `quickFilter`, `categoryFilter`, `page`, `pageSize` + сеттеры, `orderedClusterIds`, выбор товаров/кластеров (`toggle*/add*/remove*/clearProductSelection`, проверить `selectedClusterIds` — читается в `category-app.tsx:399`), `useVisibleCategoryClusters`, `splitClusterByCategory`, `resetState` поправить. Вид живёт в `lib/store/category-view-store.ts`.
-- [ ] `category-view-store.ts`: поле `visibleLimits`.
-- [ ] `app-store.ts`: `moveProduct`, `createGroupFromProduct` (нигде не вызываются).
-- [ ] `idb.ts`: `putGroup`, `deleteGroup`, `deleteGroups` (после этапа 1 не используется — заменён на `writeGroupsDiff`); дублированный комментарий в `saveDataset`.
-- Перед удалением — `grep` по `components app lib tests`.
+- [x] `lib/store/category-store.ts`: удалены `search`, `quickFilter`, `categoryFilter`, `page`, `pageSize` + сеттеры, `orderedClusterIds`, выбор товаров (`selectedProductIds`, `toggleProductSelection`, `clearProductSelection`), `useVisibleCategoryClusters`, тип `CategoryQuickFilter`. Вид живёт в `category-view-store.ts`.
+  - Поправка к ревью: выбор кластеров (`toggle/add/remove/clearClusterSelection`, `selectedClusterIds`) и `splitClusterByCategory` **используются** — оставлены.
+- [x] `category-view-store.ts`: поле `visibleLimits`.
+- [x] `app-store.ts`: `moveProduct`, `createGroupFromProduct` (тесты переведены на `moveProducts`).
+- [x] `idb.ts`: `putGroup`, `deleteGroup`, `deleteGroups`; дублированный комментарий в `saveDataset`.
+- [x] Найдено сканированием экспортов: удалены неиспользуемые файлы `lib/export/xlsx.ts`, `lib/export/final-xlsx.ts`, `lib/export/category-xlsx.ts` (заменены `unified-xlsx.ts`), `lib/grouping/title-provider.ts`; `buildRenamePreview` + `ProductRenamePreview` в `lib/title-rename.ts`; тип `ParsedRow` в `lib/types.ts`.
 
 ## Этап 3 — дублирование
 
@@ -35,6 +36,8 @@
 - [ ] `lib/openrouter.ts`: `authorized()`, fetch с таймаутом, маппинг ошибок из двух роутов `app/api/clean-titles` и `app/api/group-matches`. Упростить тернарник `401 ? 502 : 429 ? 429 : 502` → `status === 429 ? 429 : 502`.
 - [ ] Мелкие утилиты: `sortProductIds` (в обоих сторах), `toggleInSet` (6 мест), SSR-safe localStorage (app-store + category-view-store), сортировка кластеров по `order` (5 раз), `productCategoryId(p)` вместо `originalCategoryId ?? categoryId` (12), константа `UNCATEGORIZED = "Без категорії"` (11), `compareUk` (22 `localeCompare(…, "uk")`).
 - [ ] Одна константа для ключа `"activeDatasetId"` (`ACTIVE_DATASET_KEY` / `GROUPING_ACTIVE_DATASET_KEY`); единый способ `renameDataset` в обоих сторах.
+
+- [x] **Экспорт:** `unified-xlsx.ts` выбирает формат по `flow`: поток Категорий (режим Категории и Группировка после них) — два файла `-categories`/`-changes`, как раньше; обычная Группировка — один файл `id / Название / Категория / Группа`. Строки собираются чистыми функциями `lib/export/rows.ts` и `lib/export/change-rows.ts` (покрыты тестами); `category-rows.ts`, `final-rows.ts` удалены.
 
 ## Этап 4 — архитектура и производительность
 

@@ -458,7 +458,13 @@ export function AppShell() {
       await exportUnifiedXlsx(
         [...products.values()],
         activeDataset.name,
-        { groups: [...groups.values()], productToGroup },
+        {
+          // Файл из потока Категорий выгружается как изменения (два
+          // файла), обычная группировка — одним файлом с группами.
+          flow: activeDataset.flow === "categories" ? "categories" : "grouping",
+          groups: [...groups.values()],
+          productToGroup,
+        },
       );
       notify("XLSX-файл сформовано", "success");
     } catch {

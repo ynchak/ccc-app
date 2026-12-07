@@ -252,12 +252,7 @@ interface AppState {
 
   renameGroup: (groupId: number, newTitle: string) => Promise<boolean>;
   mergeGroups: (groupIds: number[], targetId: number) => Promise<boolean>;
-  moveProduct: (productId: number, toGroupId: number) => Promise<boolean>;
   moveProducts: (productIds: number[], toGroupId: number) => Promise<boolean>;
-  createGroupFromProduct: (
-    productId: number,
-    title?: string,
-  ) => Promise<number | null>;
   createGroupFromProducts: (
     productIds: number[],
     title?: string,
@@ -1354,10 +1349,6 @@ export const useAppStore = create<AppState>()(
       return true;
     },
 
-    async moveProduct(productId, toGroupId) {
-      return get().moveProducts([productId], toGroupId);
-    },
-
     async moveProducts(productIds, toGroupId) {
       const state = get();
       const target = state.groups.get(toGroupId);
@@ -1401,10 +1392,6 @@ export const useAppStore = create<AppState>()(
       refreshDerivedTitles(next, state.products, new Set([toGroupId]));
       await commit(state.groups, next, "Товари переміщено");
       return true;
-    },
-
-    async createGroupFromProduct(productId, title) {
-      return get().createGroupFromProducts([productId], title);
     },
 
     async createGroupFromProducts(productIds, title) {

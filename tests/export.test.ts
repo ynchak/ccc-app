@@ -62,14 +62,12 @@ test("экспорт сортирует строки по группе и под
       goodsTitle: "Второй",
       categoryTitle: "Категория",
       groupTitle: "Группа A",
-      suggestedColor: "",
     },
     {
       id: "1",
       goodsTitle: "Первый",
       categoryTitle: "Категория",
       groupTitle: "Группа B",
-      suggestedColor: "",
     },
   ]);
 });
@@ -107,7 +105,7 @@ test("товар без группы экспортируется с пусто�
   assert.equal(rows[0].groupTitle, "");
 });
 
-test("в экспорт попадает только предложенный сервисом цвет", () => {
+test("экспорт группировки: только id, название, категория и группа", () => {
   const rows = buildExportRows(
     [
       product({
@@ -115,14 +113,16 @@ test("в экспорт попадает только предложенный �
         order: 0,
         color: "Бежевий",
         colorSource: "suggested",
+        originalGoodsTitle: "Старе",
       }),
-      product({ id: 2, order: 1, color: "Чорний" }),
     ],
-    [],
-    new Map(),
+    [group({ id: 10, title: "Група", productIds: [1] })],
+    new Map([[1, 10]]),
   );
-  assert.deepEqual(
-    rows.map((row) => row.suggestedColor),
-    ["Бежевий", ""],
-  );
+  assert.deepEqual(Object.keys(rows[0]), [
+    "id",
+    "goodsTitle",
+    "categoryTitle",
+    "groupTitle",
+  ]);
 });

@@ -6,8 +6,7 @@ import {
   ATTENTION_SECTION_ID,
   effectiveCategoryId,
 } from "@/lib/store/category-store";
-import { buildCategoryChangeRows } from "@/lib/export/category-rows";
-import { buildFinalExportRows } from "@/lib/export/final-rows";
+import { buildChangeExportRows } from "@/lib/export/change-rows";
 import { clusterByPhotos } from "@/lib/grouping/cluster";
 import type {
   CategoryCluster,
@@ -111,7 +110,7 @@ test("в потоке категорий одинаковые фото объе�
   assert.deepEqual(clusters[0].memberIndexes, [0, 1]);
 });
 
-test("экспорт категорий берёт только изменённые товары", () => {
+test("экспорт категорий: в файл категорий — только товары со сменой категории", () => {
   const products = [
     product({ id: 1, order: 0, goodsId: "10" }),
     product({
@@ -134,21 +133,15 @@ test("экспорт категорий берёт только изменённ
     }),
     cluster({ id: 2, productIds: [3] }),
   ];
-  assert.deepEqual(buildCategoryChangeRows(products, clusters), [
-    {
-      id: "10",
-      goodsTitle: "Товар 1",
-      goodsTitleUk: "Товар 1",
-      categoryTitle: "Категория B",
-      categoryId: "cat-b",
-      titleChanged: false,
-      color: null,
-      colorChanged: false,
-    },
-  ]);
+  assert.deepEqual(buildChangeExportRows(products, { clusters }), {
+    categoryRows: [
+      { id: "10", categoryNew: "Категория B", categoryIdNew: "cat-b" },
+    ],
+    changeRows: [],
+  });
 });
 
-test("экспорт категорий: если только название изменилось, категории пустые", () => {
+test("экспорт категорий: если изменилось только название — только файл изменений", () => {
   const products = [
     product({
       id: 1,
@@ -160,27 +153,35 @@ test("экспорт категорий: если только название 
       originalGoodsTitleUk: "Джинси сині",
     }),
   ];
-  const clusters = [
-    cluster({ id: 1, productIds: [1] }),
-  ];
-  assert.deepEqual(buildCategoryChangeRows(products, clusters), [
-    {
-      id: "10",
-      goodsTitle: "Брюки синие",
-      goodsTitleUk: "Брючні сині",
-      categoryTitle: "",
-      categoryId: "",
-      titleChanged: true,
-      color: null,
-      colorChanged: false,
-    },
-  ]);
+  const clusters = [cluster({ id: 1, productIds: [1] })];
+  assert.deepEqual(buildChangeExportRows(products, { clusters }), {
+    categoryRows: [],
+    changeRows: [
+      {
+        id: "10",
+        titleWas: "Джинсы синие",
+        titleNew: "Брюки синие",
+        titleUkWas: "Джинси сині",
+        titleUkNew: "Брючні сині",
+        colorWas: null,
+        colorNew: null,
+        groupNew: "",
+      },
+    ],
+  });
 });
 
-test("финальный экспорт содержит категорию и группу", () => {
+test("экспорт группировки после категорий: категория и группа товара", () => {
+  // После перехода категория товара уже целевая, исходная сохранена.
   const products = [
-    product({ id: 1, order: 1, goodsId: "2", goodsTitle: "Второй" }),
-    product({ id: 2, order: 0, goodsId: "1", goodsTitle: "Первый" }),
+    product({
+      id: 1,
+      order: 0,
+      goodsId: "10",
+      categoryId: "cat-b",
+      categoryTitle: "Категория B",
+    }),
+    product({ id: 2, order: 1, goodsId: "20" }),
   ];
   const groups: Group[] = [
     {
@@ -191,30 +192,35 @@ test("финальный экспорт содержит категорию и �
       titleRaw: "Группа A",
       titleKey: "группа a",
       titleSource: "derived",
-      categoryId: "cat-a",
-      categoryTitle: "Категория A",
+      categoryId: "cat-b",
+      categoryTitle: "Категория B",
       productIds: [1],
       order: 0,
     },
   ];
-  assert.deepEqual(buildFinalExportRows(products, groups, new Map([[1, 10]])), [
+  assert.deepEqual(
+    buildChangeExportRows(products, {
+      groups,
+      productToGroup: new Map([[1, 10]]),
+    }),
     {
-      id: "2",
-      goodsTitle: "Второй",
-      goodsTitleUk: "Второй",
-      categoryTitle: "Категория A",
-      categoryId: "cat-a",
-      groupTitle: "Группа A",
+      categoryRows: [
+        { id: "10", categoryNew: "Категория B", categoryIdNew: "cat-b" },
+      ],
+      changeRows: [
+        {
+          id: "10",
+          titleWas: "Товар 1",
+          titleNew: "",
+          titleUkWas: "Товар 1",
+          titleUkNew: "",
+          colorWas: null,
+          colorNew: null,
+          groupNew: "Группа A",
+        },
+      ],
     },
-    {
-      id: "1",
-      goodsTitle: "Первый",
-      goodsTitleUk: "Первый",
-      categoryTitle: "Категория A",
-      categoryId: "cat-a",
-      groupTitle: "",
-    },
-  ]);
+  );
 });
 
 test("группа попадает в категорию, а смешанная — в секцию внимания", () => {

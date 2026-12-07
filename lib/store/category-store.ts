@@ -39,11 +39,6 @@ import {
   normalizeCardWidth,
   type CardWidth,
 } from "@/lib/card-size";
-import {
-  DEFAULT_PAGE_SIZE,
-  isPageSize,
-  type PageSize,
-} from "@/lib/pagination";
 import type {
   CategoryCluster,
   CategoryEntry,
@@ -52,9 +47,6 @@ import type {
   NewCategoryCluster,
   Product,
 } from "@/lib/types";
-
-/** Быстрый фильтр кластеров. */
-export type CategoryQuickFilter = "attention" | "all" | "changed";
 
 const CATEGORY_ACTIVE_DATASET_KEY = "activeCategoryDatasetId";
 const GROUPING_ACTIVE_DATASET_KEY = "activeDatasetId";
@@ -222,12 +214,6 @@ function resetState() {
     activeDatasetId: null,
     products: new Map<number, Product>(),
     clusters: new Map<number, CategoryCluster>(),
-    orderedClusterIds: [] as number[],
-    search: "",
-    quickFilter: "all" as CategoryQuickFilter,
-    categoryFilter: null as string | null,
-    page: 1,
-    selectedProductIds: new Set<number>(),
     selectedClusterIds: new Set<number>(),
     undoStack: [] as CategoryUndoEntry[],
   };
@@ -244,15 +230,8 @@ interface CategoryState {
 
   products: Map<number, Product>;
   clusters: Map<number, CategoryCluster>;
-  orderedClusterIds: number[];
 
-  search: string;
-  quickFilter: CategoryQuickFilter;
-  categoryFilter: string | null;
-  page: number;
-  pageSize: PageSize;
   cardSize: CardWidth;
-  selectedProductIds: Set<number>;
   selectedClusterIds: Set<number>;
   undoStack: CategoryUndoEntry[];
   isLoading: boolean;
@@ -271,15 +250,8 @@ interface CategoryState {
   /** Удаляет все категории, добавленные пользователем вручную. */
   clearUserCategories: () => Promise<number>;
 
-  setSearch: (value: string) => void;
-  setQuickFilter: (value: CategoryQuickFilter) => void;
-  setCategoryFilter: (value: string | null) => void;
-  setPage: (value: number) => void;
-  setPageSize: (value: PageSize) => void;
   setCardSize: (value: CardWidth) => void;
 
-  toggleProductSelection: (productId: number) => void;
-  clearProductSelection: () => void;
   toggleClusterSelection: (clusterId: number) => void;
   addClusterSelection: (clusterIds: number[]) => void;
   removeClusterSelection: (clusterIds: number[]) => void;
@@ -351,14 +323,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   dictionary: [],
   products: new Map(),
   clusters: new Map(),
-  orderedClusterIds: [],
-  search: "",
-  quickFilter: "all",
-  categoryFilter: null,
-  page: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
   cardSize: DEFAULT_CARD_WIDTH,
-  selectedProductIds: new Set(),
   selectedClusterIds: new Set(),
   undoStack: [],
   isLoading: false,
@@ -418,14 +383,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         clusters: new Map(
           storedClusters.map((cluster) => [cluster.id, cluster]),
         ),
-        orderedClusterIds: [...storedClusters]
-          .sort((a, b) => a.order - b.order)
-          .map((cluster) => cluster.id),
-        search: "",
-        quickFilter: "all",
-        categoryFilter: null,
-        page: 1,
-        selectedProductIds: new Set(),
         selectedClusterIds: new Set(),
         undoStack: [],
         lastSavedAt: Date.now(),
@@ -503,12 +460,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         activeDatasetId: saved.datasetId,
         products: new Map(products.map((product) => [product.id, product])),
         clusters: new Map(clusters.map((cluster) => [cluster.id, cluster])),
-        orderedClusterIds: clusters.map((cluster) => cluster.id),
-        search: "",
-        quickFilter: "all",
-        categoryFilter: null,
-        page: 1,
-        selectedProductIds: new Set(),
         selectedClusterIds: new Set(),
         undoStack: [],
         lastSavedAt: Date.now(),
@@ -595,42 +546,10 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     return userEntries.length;
   },
 
-  setSearch(value) {
-    set({ search: value, page: 1 });
-  },
-
-  setQuickFilter(value) {
-    set({ quickFilter: value, page: 1 });
-  },
-
-  setCategoryFilter(value) {
-    set({ categoryFilter: value, page: 1 });
-  },
-
-  setPage(value) {
-    set({ page: Math.max(1, Math.floor(value) || 1) });
-  },
-
-  setPageSize(value) {
-    if (!isPageSize(value)) return;
-    set({ pageSize: value, page: 1 });
-  },
-
   setCardSize(value) {
     const cardSize = normalizeCardWidth(value);
     set({ cardSize });
     void setSetting(CATEGORY_CARD_SIZE_KEY, cardSize);
-  },
-
-  toggleProductSelection(productId) {
-    const next = new Set(get().selectedProductIds);
-    if (next.has(productId)) next.delete(productId);
-    else next.add(productId);
-    set({ selectedProductIds: next });
-  },
-
-  clearProductSelection() {
-    set({ selectedProductIds: new Set() });
   },
 
   toggleClusterSelection(clusterId) {
@@ -1027,15 +946,11 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
     set({
       clusters: next,
-      orderedClusterIds: [...next.values()]
-        .sort((a, b) => a.order - b.order)
-        .map((item) => item.id),
       datasets: withClusterCount(
         state.datasets,
         cluster.datasetId,
         next.size,
       ),
-      selectedProductIds: new Set(),
       selectedClusterIds: new Set(),
       lastSavedAt: Date.now(),
     });
@@ -1108,15 +1023,11 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
     set({
       clusters: next,
-      orderedClusterIds: [...next.values()]
-        .sort((a, b) => a.order - b.order)
-        .map((item) => item.id),
       datasets: withClusterCount(
         state.datasets,
         cluster.datasetId,
         next.size,
       ),
-      selectedProductIds: new Set(),
       selectedClusterIds: new Set(),
       lastSavedAt: Date.now(),
     });
@@ -1167,15 +1078,11 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
     set({
       clusters: next,
-      orderedClusterIds: [...next.values()]
-        .sort((a, b) => a.order - b.order)
-        .map((item) => item.id),
       datasets: withClusterCount(
         state.datasets,
         target.datasetId,
         next.size,
       ),
-      selectedProductIds: new Set(),
       selectedClusterIds: new Set(),
       lastSavedAt: Date.now(),
     });
@@ -1211,16 +1118,12 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
     set({
       clusters: restoredClusters,
-      orderedClusterIds: [...restoredClusters.values()]
-        .sort((a, b) => a.order - b.order)
-        .map((cluster) => cluster.id),
       datasets: withClusterCount(
         state.datasets,
         entry.datasetId,
         restoredClusters.size,
       ),
       selectedClusterIds: new Set(),
-      selectedProductIds: new Set(),
       undoStack: state.undoStack.slice(0, -1),
       lastSavedAt: Date.now(),
     });
@@ -1338,63 +1241,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
   };
 });
-
-/** Отсортированные и отфильтрованные кластеры активного файла. */
-export function useVisibleCategoryClusters(): CategoryCluster[] {
-  const clusters = useCategoryStore((s) => s.clusters);
-  const products = useCategoryStore((s) => s.products);
-  const orderedClusterIds = useCategoryStore((s) => s.orderedClusterIds);
-  const search = useCategoryStore((s) => s.search);
-  const quickFilter = useCategoryStore((s) => s.quickFilter);
-  const categoryFilter = useCategoryStore((s) => s.categoryFilter);
-
-  return useMemo(() => {
-    const order =
-      orderedClusterIds.length === clusters.size
-        ? orderedClusterIds
-        : [...clusters.values()]
-            .sort((a, b) => a.order - b.order)
-            .map((cluster) => cluster.id);
-    const query = search.trim().toLowerCase();
-
-    return order
-      .map((id) => clusters.get(id))
-      .filter((cluster): cluster is CategoryCluster => cluster !== undefined)
-      .filter((cluster) => {
-        const categories = clusterCategories(cluster, products);
-        if (quickFilter === "attention") {
-          if (categories.length < 2 || cluster.targetCategoryId) return false;
-        }
-        if (quickFilter === "changed" && !isClusterChanged(cluster, products)) {
-          return false;
-        }
-        if (categoryFilter !== null) {
-          if (!categories.some((category) => category.id === categoryFilter)) {
-            return false;
-          }
-        }
-        if (!query) return true;
-        if (cluster.title.toLowerCase().includes(query)) return true;
-        if (String(cluster.number).includes(query)) return true;
-        return cluster.productIds.some((productId) => {
-          const product = products.get(productId);
-          if (!product) return false;
-          return (
-            product.goodsTitle.toLowerCase().includes(query) ||
-            product.goodsArticle.toLowerCase().includes(query) ||
-            product.goodsId.toLowerCase().includes(query)
-          );
-        });
-      });
-  }, [
-    clusters,
-    products,
-    orderedClusterIds,
-    search,
-    quickFilter,
-    categoryFilter,
-  ]);
-}
 
 /** Счётчики для шапки и фильтров. */
 export function useCategoryCounters() {

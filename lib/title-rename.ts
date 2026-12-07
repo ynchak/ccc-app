@@ -7,8 +7,6 @@
  * без учёта регистра.
  */
 
-import type { Product } from "@/lib/types";
-
 export interface WordReplacement {
   index: number;
   from: string;
@@ -65,44 +63,4 @@ export function applyReplacementsToTitle(
   }
 
   return words.join(" ");
-}
-
-export interface ProductRenamePreview {
-  productId: number;
-  goodsId: string;
-  order: number;
-  oldTitle: string;
-  newTitle: string;
-  oldTitleUk?: string;
-  newTitleUk?: string;
-  /** Отредактированное пользователем название RU (если не менялось — равно newTitle). */
-  editedTitle: string;
-  /** Отредактированное пользователем название UA (если не менялось — равно newTitleUk). */
-  editedTitleUk?: string;
-  changed: boolean;
-}
-
-/** Строит превью переименования для всех товаров кластера. */
-export function buildRenamePreview(
-  products: Product[],
-  replacements: WordReplacement[],
-): ProductRenamePreview[] {
-  return products
-    .map((product) => {
-      const newTitle = applyReplacementsToTitle(product.goodsTitle, replacements);
-      const newTitleUk = applyReplacementsToTitle(product.goodsTitleUk, replacements);
-      return {
-        productId: product.id,
-        goodsId: product.goodsId,
-        order: product.order,
-        oldTitle: product.goodsTitle,
-        newTitle,
-        oldTitleUk: product.goodsTitleUk,
-        newTitleUk,
-        editedTitle: newTitle,
-        editedTitleUk: newTitleUk,
-        changed: newTitle !== product.goodsTitle || newTitleUk !== product.goodsTitleUk,
-      };
-    })
-    .sort((a, b) => a.order - b.order);
 }

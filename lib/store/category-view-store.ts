@@ -14,7 +14,6 @@ export interface CategoryViewState {
   categoryFilter: string | null;
   search: string;
   scrollTop: number;
-  visibleLimits: Record<string, number>;
   groupPages: Record<string, number>;
   groupPageSizes: Record<string, PageSize>;
   page: number;
@@ -26,7 +25,6 @@ const DEFAULT_VIEW: CategoryViewState = {
   categoryFilter: null,
   search: "",
   scrollTop: 0,
-  visibleLimits: {},
   groupPages: {},
   groupPageSizes: {},
   page: 1,
