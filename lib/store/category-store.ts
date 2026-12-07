@@ -25,10 +25,6 @@ import {
   deleteCategories,
   updateDatasetClusterCount,
 } from "@/lib/db/idb";
-import {
-  applyReplacementsToTitle,
-  computeWordReplacements,
-} from "@/lib/title-rename";
 import { datasetNameFromProducts } from "@/lib/dataset-name";
 import { stripTableFileExtension } from "@/lib/file-name";
 import { defaultGroupTitle } from "@/lib/grouping/cluster";
@@ -281,6 +277,43 @@ function isCategoryDataset(dataset: Dataset): boolean {
   return dataset.stage === "categories";
 }
 
+/** Ручная правка одного товара: заданы только изменяемые поля. */
+export interface ProductEdit {
+  productId: number;
+  goodsTitle?: string;
+  goodsTitleUk?: string;
+  /** Пустая строка или null очищает цвет. */
+  color?: string | null;
+}
+
+/** Товар с применённой правкой; без изменений возвращается тот же объект. */
+export function applyProductEdit(product: Product, edit: ProductEdit): Product {
+  // Пустое название RU не сохраняется: товар без названия не бывает.
+  const goodsTitle = edit.goodsTitle?.trim() || product.goodsTitle;
+  const goodsTitleUk =
+    edit.goodsTitleUk === undefined
+      ? product.goodsTitleUk
+      : edit.goodsTitleUk.trim() || undefined;
+  const color =
+    edit.color === undefined
+      ? (product.color ?? null)
+      : edit.color?.trim() || null;
+
+  const titleChanged = goodsTitle !== product.goodsTitle;
+  const titleUkChanged = (goodsTitleUk ?? "") !== (product.goodsTitleUk ?? "");
+  const colorChanged = color !== (product.color ?? null);
+  if (!titleChanged && !titleUkChanged && !colorChanged) return product;
+
+  return {
+    ...product,
+    goodsTitle,
+    goodsTitleUk,
+    color,
+    // Цвет, проставленный вручную, больше не подсказка.
+    colorSource: colorChanged ? undefined : product.colorSource,
+  };
+}
+
 function resetState() {
   return {
     activeDatasetId: null,
@@ -334,15 +367,21 @@ interface CategoryState {
     categoryId: string | null,
     categoryTitle: string | null,
   ) => Promise<boolean>;
-  renameClusterProducts: (
+  /**
+   * Сохраняет ручные правки товаров группы (названия RU/UA, цвет) одной
+   * записью в истории отмены. Возвращает число изменённых товаров.
+   */
+  editClusterProducts: (
     clusterId: number,
-    clusterTitleRu: string,
-    clusterTitleUk?: string,
-    productUpdates?: Map<
-      number,
-      { goodsTitle: string; goodsTitleUk?: string }
-    >,
-  ) => Promise<boolean>;
+    edits: ProductEdit[],
+  ) => Promise<number>;
+  /**
+   * Меняет цвет товарам из разных групп: каждому набору — свой цвет.
+   * Одна запись в истории отмены. Возвращает число изменённых товаров.
+   */
+  recolorProducts: (
+    changes: { productIds: number[]; color: string | null }[],
+  ) => Promise<number>;
   /** Массовая замена подстроки в названиях товаров выбранных кластеров. */
   renameClustersBatch: (
     clusterIds: number[],
@@ -350,11 +389,6 @@ interface CategoryState {
     replaceText: string,
     options?: { titleRu?: boolean; titleUk?: boolean; useRegex?: boolean },
   ) => Promise<number>;
-  /** Меняет цвет у отдельных наборов товаров кластера (по цветовым блокам). */
-  updateClusterColors: (
-    clusterId: number,
-    updates: { productIds: number[]; color: string | null }[],
-  ) => Promise<boolean>;
   moveClustersToCategory: (
     clusterIds: number[],
     categoryId: string,
@@ -649,150 +683,83 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     return true;
   },
 
-  /**
-   * Изменяет цвет товаров кластера по блокам: каждому набору товаров —
-   * свой цвет. Товары не из этого кластера игнорируются. Заголовок кластера
-   * не меняется. Все изменения — одна запись в истории отмены.
-   */
-  async updateClusterColors(clusterId, updates) {
+  async editClusterProducts(clusterId, edits) {
     const state = get();
     const cluster = state.clusters.get(clusterId);
-    if (!cluster) return false;
+    if (!cluster) return 0;
 
-    const beforeClusters = state.clusters;
-    const beforeProducts = state.products;
     const members = new Set(cluster.productIds);
-
     const nextProducts = new Map(state.products);
     const updatedProducts: Product[] = [];
-    for (const { productIds, color } of updates) {
-      for (const productId of productIds) {
-        if (!members.has(productId)) continue;
-        const product = nextProducts.get(productId);
-        if (!product) continue;
-        if ((product.color ?? null) === color) continue;
-        const updated: Product = {
-          ...product,
-          color,
-          colorSource: undefined,
-        };
-        nextProducts.set(productId, updated);
-        updatedProducts.push(updated);
+    for (const edit of edits) {
+      if (!members.has(edit.productId)) continue;
+      const product = nextProducts.get(edit.productId);
+      if (!product) continue;
+      const updated = applyProductEdit(product, edit);
+      if (updated === product) continue;
+      nextProducts.set(product.id, updated);
+      updatedProducts.push(updated);
+    }
+    if (updatedProducts.length === 0) return 0;
+
+    // Название группы берётся из первого товара. Если его не меняли
+    // вручную, оно идёт за новым названием первого товара.
+    const firstId = sortProductIds(cluster.productIds, state.products)[0];
+    const firstBefore = state.products.get(firstId);
+    const firstAfter = nextProducts.get(firstId);
+    let nextCluster = cluster;
+    if (firstBefore && firstAfter && firstBefore !== firstAfter) {
+      const title =
+        cluster.title === defaultGroupTitle(firstBefore)
+          ? defaultGroupTitle(firstAfter)
+          : cluster.title;
+      const titleUk =
+        (cluster.titleUk ?? "") === (firstBefore.goodsTitleUk ?? "")
+          ? firstAfter.goodsTitleUk || undefined
+          : cluster.titleUk;
+      if (title !== cluster.title || titleUk !== cluster.titleUk) {
+        nextCluster = { ...cluster, title, titleUk };
       }
     }
 
-    if (updatedProducts.length === 0) return false;
-
+    const beforeClusters = state.clusters;
+    const beforeProducts = state.products;
     await putProducts(updatedProducts);
+    if (nextCluster !== cluster) await putCategoryClusters([nextCluster]);
 
     set({
       products: nextProducts,
+      clusters:
+        nextCluster === cluster
+          ? state.clusters
+          : new Map(state.clusters).set(clusterId, nextCluster),
       lastSavedAt: Date.now(),
     });
-
-    recordUndo(beforeClusters, "Змінено колір товарів групи", beforeProducts);
-    return true;
+    recordUndo(beforeClusters, "Змінено товари групи", beforeProducts);
+    return updatedProducts.length;
   },
 
-  /**
-   * Переименовывает название кластера (RU + UA) и применяет замену ко всем
-   * товарам кластера (поля goodsTitle и goodsTitleUk).
-   *
-   * Если передан `productUpdates`, используются именно эти значения для
-   * указанных товаров (ручная правка в превью). Иначе вычисляется замена по
-   * индексам слов между старым и новым названием группы.
-   * Заголовок кластера тоже обновляется.
-   */
-  async renameClusterProducts(
-    clusterId: number,
-    clusterTitleRu: string,
-    clusterTitleUk?: string,
-    productUpdates?: Map<
-      number,
-      { goodsTitle: string; goodsTitleUk?: string }
-    >,
-  ) {
+  async recolorProducts(changes) {
     const state = get();
-    const cluster = state.clusters.get(clusterId);
-    if (!cluster) return false;
-
-    const beforeClusters = state.clusters;
-    const beforeProducts = state.products;
-
-    const nextClusters = new Map(state.clusters);
-    const updatedCluster: CategoryCluster = {
-      ...cluster,
-      title: clusterTitleRu,
-      titleUk: clusterTitleUk ?? undefined,
-      manual: true,
-    };
-    nextClusters.set(clusterId, updatedCluster);
-
     const nextProducts = new Map(state.products);
     const updatedProducts: Product[] = [];
-
-    if (productUpdates) {
-      for (const [productId, updates] of productUpdates) {
+    for (const { productIds, color } of changes) {
+      for (const productId of productIds) {
         const product = nextProducts.get(productId);
         if (!product) continue;
-        const updated: Product = {
-          ...product,
-          goodsTitle: updates.goodsTitle,
-          goodsTitleUk: updates.goodsTitleUk ?? undefined,
-        };
-        nextProducts.set(productId, updated);
-        updatedProducts.push(updated);
-      }
-    } else {
-      const ruReplacements = computeWordReplacements(
-        cluster.title,
-        clusterTitleRu,
-      );
-      const ukReplacements = cluster.titleUk && clusterTitleUk
-        ? computeWordReplacements(cluster.titleUk, clusterTitleUk)
-        : [];
-
-      if (
-        ruReplacements.length === 0 &&
-        (!clusterTitleUk || clusterTitleUk === cluster.titleUk)
-      ) {
-        return false;
-      }
-
-      for (const productId of cluster.productIds) {
-        const product = nextProducts.get(productId);
-        if (!product) continue;
-        const updated: Product = {
-          ...product,
-          goodsTitle: applyReplacementsToTitle(
-            product.goodsTitle,
-            ruReplacements,
-          ),
-          goodsTitleUk: applyReplacementsToTitle(
-            product.goodsTitleUk,
-            ukReplacements,
-          ),
-        };
+        const updated = applyProductEdit(product, { productId, color });
+        if (updated === product) continue;
         nextProducts.set(productId, updated);
         updatedProducts.push(updated);
       }
     }
+    if (updatedProducts.length === 0) return 0;
 
-    if (updatedProducts.length === 0) {
-      return false;
-    }
-
+    const beforeProducts = state.products;
     await putProducts(updatedProducts);
-    await putCategoryClusters([updatedCluster]);
-
-    set({
-      clusters: nextClusters,
-      products: nextProducts,
-      lastSavedAt: Date.now(),
-    });
-
-    recordUndo(beforeClusters, "Перейменовано товари групи", beforeProducts);
-    return true;
+    set({ products: nextProducts, lastSavedAt: Date.now() });
+    recordUndo(state.clusters, "Змінено кольори товарів", beforeProducts);
+    return updatedProducts.length;
   },
 
   /**

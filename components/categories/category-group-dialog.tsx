@@ -2,15 +2,29 @@
 
 import { useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  Link01Icon,
-  MoreHorizontalIcon,
-  Scissor01Icon,
-} from "@hugeicons/core-free-icons";
+import { Link01Icon, Scissor01Icon } from "@hugeicons/core-free-icons";
 
+import { CategoryPicker } from "@/components/categories/category-picker";
+import {
+  EMPTY_REPLACE,
+  ProductsTable,
+  ReplaceBar,
+  replaceFields,
+  replaceRule,
+  type ReplacePreview,
+  type ReplaceState,
+} from "@/components/categories/cluster-products-editor";
 import { ProductCard } from "@/components/groups/product-card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,27 +34,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cardGridStyle, type CardWidth } from "@/lib/card-size";
-import { CategoryPicker } from "@/components/categories/category-picker";
-import { splitProductsByColor, type ColorBlock } from "@/lib/category/color-blocks";
+import { splitProductsByColor } from "@/lib/category/color-blocks";
 import type { ModelLink } from "@/lib/category/links";
+import {
+  countReplaceRule,
+  draftEdits,
+  draftValues,
+  withDraftValues,
+  withRepeatedEdit,
+  withReplaceRule,
+  type ProductDraft,
+  type TitleField,
+} from "@/lib/category/product-drafts";
 import { productsLabel } from "@/lib/plural";
+import { toggleInSet } from "@/lib/set";
 import {
   clusterCategories,
   isCategoryChanged,
   targetCategoryFor,
   useCategoryStore,
 } from "@/lib/store/category-store";
+import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, CategoryRef, Product } from "@/lib/types";
-import { toggleInSet } from "@/lib/set";
 
 /** Превью другой группы, с которой предлагается объединение. */
 function ModelLinkCard({
@@ -49,12 +65,14 @@ function ModelLinkCard({
   currentCount,
   cardSize,
   onMerge,
+  disabled = false,
 }: {
   link: ModelLink;
   products: Map<number, Product>;
   currentCount: number;
   cardSize: CardWidth;
   onMerge: () => void;
+  disabled?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   const targetProducts = link.productIds
@@ -86,7 +104,13 @@ function ModelLinkCard({
             Після об’єднання: {productsLabel(currentCount + link.productCount)}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={onMerge}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onMerge}
+          disabled={disabled}
+          title={disabled ? "Спочатку збережіть або скасуйте зміни" : undefined}
+        >
           Об’єднати
         </Button>
       </div>
@@ -120,81 +144,8 @@ function ModelLinkCard({
   );
 }
 
-/** Заголовок и содержимое одного цветового подблока внутри группы. */
-function ColorBlockSection({
-  block,
-  collapsed,
-  selectedProductIds,
-  onToggleCollapse,
-  onToggleProduct,
-  onToggleBlock,
-}: {
-  block: ColorBlock;
-  collapsed: boolean;
-  selectedProductIds: Set<number>;
-  onToggleCollapse: () => void;
-  onToggleProduct: (productId: number) => void;
-  onToggleBlock: (productIds: number[]) => void;
-}) {
-  const blockIds = block.products.map((product) => product.id);
-  const allSelected =
-    blockIds.length > 0 && blockIds.every((id) => selectedProductIds.has(id));
 
-  return (
-    <section
-      className={`overflow-hidden rounded-lg border ${
-        block.isMissing ? "border-dashed" : ""
-      }`}
-    >
-      <div
-        className={`flex items-center gap-2 px-3 py-2 ${
-          block.isMissing ? "bg-muted/15" : "bg-muted/30"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
-          aria-expanded={!collapsed}
-        >
-          <HugeiconsIcon
-            icon={collapsed ? ArrowRight01Icon : ArrowDown01Icon}
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-            {block.label}
-          </span>
-          <Badge variant="outline" className="shrink-0">
-            {productsLabel(block.products.length)}
-          </Badge>
-        </button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onToggleBlock(blockIds)}
-        >
-          {allSelected ? "Зняти вибір" : "Вибрати всі"}
-        </Button>
-      </div>
-
-      {collapsed ? null : (
-        <div className="grid grid-cols-1 gap-3 border-t p-3 sm:grid-cols-2 lg:grid-cols-3">
-          {block.products.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              mode="embedded"
-              selected={selectedProductIds.has(product.id)}
-              onSelectionChange={() => onToggleProduct(product.id)}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** Модальное окно группы с товарами и действиями. */
+/** Модальное окно группы: категория, правка названий и цветов, связи. */
 export function CategoryGroupDialog({
   cluster,
   products,
@@ -234,35 +185,29 @@ export function CategoryGroupDialog({
     () => (cluster ? clusterCategories(cluster, products) : []),
     [cluster, products],
   );
+  // Блоки — по сохранённым цветам, чтобы строки не прыгали во время ввода.
+  const colorBlocks = useMemo(() => splitProductsByColor(members), [members]);
+  const editClusterProducts = useCategoryStore(
+    (state) => state.editClusterProducts,
+  );
+
   const fallbackTarget =
     cluster?.targetCategoryId ??
     (categoryCounts.length === 1 ? categoryCounts[0].id : "");
   const [draftCategoryId, setDraftCategoryId] = useState(fallbackTarget);
-  const [selectedProductIds, setSelectedProductIds] = useState<Set<number>>(
-    new Set(),
-  );
-  const [collapsedColorKeys, setCollapsedColorKeys] = useState<Set<string>>(
-    new Set(),
-  );
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [editingRename, setEditingRename] = useState(false);
-  const [editingColor, setEditingColor] = useState(false);
-  const [draftTitleRu, setDraftTitleRu] = useState(cluster?.title ?? "");
-  const [draftTitleUk, setDraftTitleUk] = useState(cluster?.titleUk ?? "");
-  const [draftColorByBlock, setDraftColorByBlock] = useState<Map<string, string>>(new Map());
-  const [isRenaming, setIsRenaming] = useState(false);
-  const renameCluster = useCategoryStore((state) => state.renameClusterProducts);
-  const updateClusterColors = useCategoryStore(
-    (state) => state.updateClusterColors,
-  );
-  const colorBlocks = useMemo(() => splitProductsByColor(members), [members]);
-  const showColorBlocks = colorBlocks.length > 1;
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [drafts, setDrafts] = useState<Map<number, ProductDraft>>(new Map());
+  const [replace, setReplace] = useState<ReplaceState>(EMPTY_REPLACE);
+  const [isSaving, setIsSaving] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   if (!cluster) return null;
 
   const first = members[0];
   const mixed = categoryCounts.length > 1;
-  const selectedCount = selectedProductIds.size;
+  const selectedCount = selectedIds.size;
+  const dirtyCount = drafts.size;
+  const isDirty = dirtyCount > 0;
   const canDetach = selectedCount > 0 && selectedCount < members.length;
   const target = first ? targetCategoryFor(cluster, first) : null;
   const currentCategoryId =
@@ -273,13 +218,29 @@ export function CategoryGroupDialog({
       ? draftCategoryId !== cluster.targetCategoryId
       : mixed || draftCategoryId !== currentCategoryId);
 
-  const toggleProduct = (productId: number) => {
-    setSelectedProductIds((current) => toggleInSet(current, productId));
-  };
+  // Замена — к выбранным товарам, если они есть, иначе ко всем.
+  const scope =
+    selectedCount > 0
+      ? members.filter((product) => selectedIds.has(product.id))
+      : members;
+  const scopeLabel =
+    selectedCount > 0 ? `у вибраних (${selectedCount})` : "в усіх";
+  const rule = replaceRule(replace);
+  const fields = replaceFields(replace);
+  const affectedCount = replace.find.trim()
+    ? countReplaceRule(drafts, scope, rule, fields)
+    : 0;
+  const preview: ReplacePreview | null =
+    affectedCount > 0
+      ? {
+          rule,
+          fields,
+          productIds: new Set(scope.map((product) => product.id)),
+        }
+      : null;
 
-  /** Выбирает все товары блока целиком или снимает выбор со всех. */
-  const toggleBlock = (productIds: number[]) => {
-    setSelectedProductIds((current) => {
+  const toggleMany = (productIds: number[]) => {
+    setSelectedIds((current) => {
       const allSelected = productIds.every((id) => current.has(id));
       const next = new Set(current);
       for (const id of productIds) {
@@ -290,427 +251,244 @@ export function CategoryGroupDialog({
     });
   };
 
-  const toggleColorCollapse = (key: string) => {
-    setCollapsedColorKeys((current) => toggleInSet(current, key));
+  // Название первого товара (из выбранных, если они есть) как есть:
+  // шаблон со `*` пользователь правит сам.
+  const handleFillReplace = (field: TitleField) => {
+    const first = scope[0];
+    if (!first) return;
+    const template = draftValues(first, drafts)[field];
+    setReplace((current) => ({
+      ...current,
+      find: template,
+      replace: template,
+      titleRu: field === "goodsTitle",
+      titleUk: field === "goodsTitleUk",
+    }));
   };
 
-  const handleStartEditTitle = () => {
-    setDraftTitleRu(cluster.title);
-    setDraftTitleUk(cluster.titleUk ?? "");
-    setEditingTitle(true);
+  const handleApplyReplace = () => {
+    setDrafts((current) => withReplaceRule(current, scope, rule, fields));
+    setReplace((current) => ({ ...current, find: "", replace: "" }));
   };
 
-  const handleCancelEditTitle = () => {
-    setEditingTitle(false);
-    setDraftTitleRu(cluster.title);
-    setDraftTitleUk(cluster.titleUk ?? "");
-  };
-
-  const handleStartEditColor = () => {
-    const next = new Map<string, string>();
-    for (const block of colorBlocks) {
-      const firstColor = block.products[0]?.color ?? "";
-      next.set(block.key || "no-color", firstColor);
-    }
-    setDraftColorByBlock(next);
-    setEditingColor(true);
-  };
-
-  const handleCancelEditColor = () => {
-    setEditingColor(false);
-    setDraftColorByBlock(new Map());
-  };
-
-  const handleChangeBlockColor = (blockKey: string, value: string) => {
-    setDraftColorByBlock((current) => {
-      const next = new Map(current);
-      // Пробелы обрезаются при сохранении: иначе нельзя ввести цвет из
-      // нескольких слов — пробел пропадал бы сразу после нажатия.
-      next.set(blockKey, value);
-      return next;
-    });
-  };
-
-  const handleSaveColor = async () => {
-    if (!cluster) return;
-
-    // Меняем только блоки, у которых цвет действительно изменился, и только
-    // товары этого блока. Пустое значение очищает цвет.
-    const updates: { productIds: number[]; color: string | null }[] = [];
-    for (const block of colorBlocks) {
-      const draft = draftColorByBlock.get(block.key || "no-color");
-      if (draft === undefined) continue;
-      const color = draft.trim();
-      const current = block.isMissing ? "" : block.label;
-      if (color === current) continue;
-      updates.push({
-        productIds: block.products.map((product) => product.id),
-        color: color || null,
-      });
-    }
-
-    if (updates.length === 0) {
-      setEditingColor(false);
-      setDraftColorByBlock(new Map());
+  const handleSave = async () => {
+    const edits = draftEdits(members, drafts);
+    if (edits.length === 0) {
+      setDrafts(new Map());
       return;
     }
-
-    setIsRenaming(true);
+    setIsSaving(true);
     try {
-      await updateClusterColors(cluster.id, updates);
-      setEditingColor(false);
-      setDraftColorByBlock(new Map());
+      const count = await editClusterProducts(cluster.id, edits);
+      setDrafts(new Map());
+      notify(`Збережено: ${productsLabel(count)}`, "success");
+    } catch {
+      notify("Не вдалося зберегти зміни", "error");
     } finally {
-      setIsRenaming(false);
+      setIsSaving(false);
     }
   };
 
-  const handleSaveTitle = async () => {
-    if (!cluster) return;
-    const nextRu = draftTitleRu.trim();
-    const nextUk = draftTitleUk.trim() || undefined;
-    if (!nextRu) return;
-
-    setIsRenaming(true);
-    try {
-      const ok = await renameCluster(cluster.id, nextRu, nextUk);
-      if (ok) {
-        setEditingTitle(false);
-      }
-    } finally {
-      setIsRenaming(false);
-    }
-  };
-
-  const handleSaveSelectedTitles = async () => {
-    if (!cluster) return;
-    const nextRu = draftTitleRu.trim();
-    const nextUk = draftTitleUk.trim() || undefined;
-    if (!nextRu) return;
-
-    const productUpdates = new Map(
-      [...selectedProductIds].map((productId) => [
-        productId,
-        { goodsTitle: nextRu, goodsTitleUk: nextUk },
-      ]),
-    );
-
-    setIsRenaming(true);
-    try {
-      const ok = await renameCluster(
-        cluster.id,
-        nextRu,
-        nextUk,
-        productUpdates,
-      );
-      if (ok) {
-        setEditingRename(false);
-        setSelectedProductIds(new Set());
-      }
-    } finally {
-      setIsRenaming(false);
-    }
-  };
-
-  const handleSave = () => {
+  const handleMove = () => {
     if (!draftCategoryId) return;
     const category = categories.find((item) => item.id === draftCategoryId);
+    // Окно не закрывается: после переноса обычно нужно поправить названия.
     onSetTarget(draftCategoryId, category?.title ?? draftCategoryId);
-    onOpenChange(false);
   };
 
+  const handleOpenChange = (next: boolean) => {
+    if (!next && isDirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onOpenChange(next);
+  };
+
+  const dirtyHint = isDirty ? "Спочатку збережіть або скасуйте зміни" : undefined;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle className="pr-8">{cluster.title}</DialogTitle>
-          <DialogDescription>
-            Група #{cluster.number} · {productsLabel(members.length)}
-            {first?.goodsArticle ? ` · арт. ${first.goodsArticle}` : ""}
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent
+          className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-hidden sm:max-w-7xl"
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              if (isDirty && !isSaving) void handleSave();
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="pr-8">{cluster.title}</DialogTitle>
+            <DialogDescription>
+              Група #{cluster.number} · {productsLabel(members.length)}
+              {first?.goodsArticle ? ` · арт. ${first.goodsArticle}` : ""}
+            </DialogDescription>
+          </DialogHeader>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {categoryCounts.map((category) => (
-            <Badge
-              key={category.id || "no-category"}
-              variant={mixed ? "destructive" : "outline"}
-              title={category.id}
-            >
-              {category.title}
-              {mixed ? ` · ${category.count}` : ""}
-            </Badge>
-          ))}
-          {target &&
-          members.some((product) => isCategoryChanged(cluster, product)) ? (
-            <Badge variant="secondary">Буде перенесено</Badge>
-          ) : null}
-          {mixed ? (
-            <Badge variant="destructive">У групі {categoryCounts.length} категорії</Badge>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-3">
-          <div className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
-            <span>Категорія для всієї групи</span>
-            <CategoryPicker
-              categories={categories}
-              value={draftCategoryId}
-              onChange={setDraftCategoryId}
-              placeholder="Оберіть категорію"
-              ariaLabel="Категорія для всієї групи"
-            />
-          </div>
-          <Button onClick={handleSave} disabled={!canMove}>
-            Перенести групу
-          </Button>
-          {mixed ? (
-            <Button variant="outline" onClick={onSplit}>
-              Розділити за категоріями
-            </Button>
-          ) : null}
-          {canDetach ? (
-            <Button
-              variant="outline"
-              onClick={() => onDetach([...selectedProductIds])}
-            >
-              <HugeiconsIcon icon={Scissor01Icon} data-icon="inline-start" />
-              Відокремити вибрані ({selectedCount})
-            </Button>
-          ) : null}
-        </div>
-
-        <div className="mt-4 flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
-          <div className="flex items-start gap-2">
-            {!editingTitle && !editingRename && !editingColor && (
-              <DropdownMenu>
-                <DropdownMenuTrigger>
-                  <Button variant="outline" size="sm">
-                    <HugeiconsIcon icon={MoreHorizontalIcon} data-icon="inline-start" />
-                    Дії
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      onClick={handleStartEditTitle}
-                      disabled={isRenaming}
-                    >
-                      Змінити назву групи
-                    </DropdownMenuItem>
-                    {selectedProductIds.size > 0 && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setDraftTitleRu(cluster.title);
-                          setDraftTitleUk(cluster.titleUk ?? "");
-                          setEditingRename(true);
-                        }}
-                        disabled={isRenaming}
-                      >
-                        Змінити назви
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      onClick={handleStartEditColor}
-                      disabled={isRenaming || colorBlocks.length === 0}
-                    >
-                      Змінити кольори
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <div className="min-w-0 flex-1">
-              {editingTitle || editingRename ? null : (
-                <div className="text-sm font-medium truncate">
-                  {cluster.title}
-                </div>
-              )}
-              {editingTitle && (
-                <div className="flex flex-col gap-1">
-                  <Input
-                    value={draftTitleRu}
-                    onChange={(event) => setDraftTitleRu(event.target.value)}
-                    placeholder={cluster.title}
-                    aria-label="Назва групи (RU)"
-                    className="w-full text-sm"
-                  />
-                  <Input
-                    value={draftTitleUk}
-                    onChange={(event) => setDraftTitleUk(event.target.value)}
-                    placeholder={cluster.titleUk || ""}
-                    aria-label="Назва групи (UA)"
-                    className="w-full text-sm"
-                  />
-                  <div className="flex gap-2 mt-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleCancelEditTitle}
-                      disabled={isRenaming}
-                    >
-                      Скасувати
-                    </Button>
-                    <Button
-                      onClick={handleSaveTitle}
-                      disabled={isRenaming || !draftTitleRu.trim()}
-                    >
-                      {isRenaming ? "Зберігаю…" : "Зберегти"}
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Зміна назви групи застосується до всіх товарів кластера.
-                  </p>
-                </div>
-              )}
-              {editingRename && (
-                <div className="flex flex-col gap-1">
-                  <Input
-                    value={draftTitleRu}
-                    onChange={(event) => setDraftTitleRu(event.target.value)}
-                    placeholder={cluster.title}
-                    aria-label="Нова назва (RU)"
-                    className="w-full text-sm"
-                  />
-                  <Input
-                    value={draftTitleUk}
-                    onChange={(event) => setDraftTitleUk(event.target.value)}
-                    placeholder={cluster.titleUk || ""}
-                    aria-label="Нова назва (UA)"
-                    className="w-full text-sm"
-                  />
-                  <div className="flex gap-2 mt-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditingRename(false);
-                        setDraftTitleRu(cluster.title);
-                        setDraftTitleUk(cluster.titleUk ?? "");
-                      }}
-                      disabled={isRenaming}
-                    >
-                      Скасувати
-                    </Button>
-                    <Button
-                      onClick={handleSaveSelectedTitles}
-                      disabled={isRenaming || !draftTitleRu.trim()}
-                    >
-                      {isRenaming ? "Зберігаю…" : "Зберегти"}
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Зміни застосуються лише до вибраних товарів ({selectedProductIds.size}).
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {editingColor ? (
-          <div className="mt-4 flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <span>Змінити кольори товарів</span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {colorBlocks.map((block) => (
-                <div
-                  key={block.key || 'no-color'}
-                  className="flex flex-col gap-2 p-3 rounded border border-muted"
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {categoryCounts.map((category) => (
+                <Badge
+                  key={category.id || "no-category"}
+                  variant={mixed ? "destructive" : "outline"}
+                  title={category.id}
                 >
-                  <div className="flex items-center gap-1 px-2 py-1 bg-muted/50 rounded">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                      {block.isMissing ? 'Без кольору' : block.label}
-                    </span>
-                    <span className="ml-auto text-[10px] text-muted-foreground">
-                      {block.products.length} товар{block.products.length === 1 ? '' : 'ів'}
-                    </span>
-                  </div>
-                  <Input
-                    value={draftColorByBlock.get(block.key || 'no-color') ?? ''}
-                    onChange={(event) =>
-                      handleChangeBlockColor(
-                        block.key || 'no-color',
-                        event.target.value,
-                      )
-                    }
-                    placeholder={block.label || ''}
-                    aria-label={'Колір для ' + (block.label || 'товари')}
-                    className="w-full text-xs"
-                  />
-                </div>
+                  {category.title}
+                  {mixed ? ` · ${category.count}` : ""}
+                </Badge>
               ))}
+              {target &&
+              members.some((product) => isCategoryChanged(cluster, product)) ? (
+                <Badge variant="secondary">→ {target.title}</Badge>
+              ) : null}
             </div>
-            <div className="flex gap-2">
+
+            <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-3">
+              <div className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+                <span>Категорія для всієї групи</span>
+                <CategoryPicker
+                  categories={categories}
+                  value={draftCategoryId}
+                  onChange={setDraftCategoryId}
+                  placeholder="Оберіть категорію"
+                  ariaLabel="Категорія для всієї групи"
+                />
+              </div>
+              <Button onClick={handleMove} disabled={!canMove}>
+                Перенести групу
+              </Button>
+              {mixed ? (
+                <Button
+                  variant="outline"
+                  onClick={onSplit}
+                  disabled={isDirty}
+                  title={dirtyHint}
+                >
+                  Розділити за категоріями
+                </Button>
+              ) : null}
+              {canDetach ? (
+                <Button
+                  variant="outline"
+                  onClick={() => onDetach([...selectedIds])}
+                  disabled={isDirty}
+                  title={dirtyHint}
+                >
+                  <HugeiconsIcon icon={Scissor01Icon} data-icon="inline-start" />
+                  Відокремити вибрані ({selectedCount})
+                </Button>
+              ) : null}
+            </div>
+
+            <ReplaceBar
+              value={replace}
+              onChange={setReplace}
+              affectedCount={affectedCount}
+              scopeLabel={scopeLabel}
+              onApply={handleApplyReplace}
+              onFill={handleFillReplace}
+            />
+
+            <ProductsTable
+              blocks={colorBlocks}
+              drafts={drafts}
+              preview={preview}
+              selectedIds={selectedIds}
+              onToggle={(id) =>
+                setSelectedIds((current) => toggleInSet(current, id))
+              }
+              onToggleMany={toggleMany}
+              onChange={(updates) =>
+                setDrafts((current) => withDraftValues(current, updates))
+              }
+              onRepeat={(product, field) =>
+                setDrafts((current) =>
+                  withRepeatedEdit(current, product, field, members),
+                )
+              }
+              onRevert={(product) =>
+                setDrafts((current) => {
+                  const next = new Map(current);
+                  next.delete(product.id);
+                  return next;
+                })
+              }
+            />
+
+            {links.length > 0 ? (
+              <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3">
+                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <HugeiconsIcon icon={Link01Icon} className="size-3.5" />
+                  Можливо, одна модель — перевірте, що саме об’єднаєте
+                </span>
+                {links.map((link) => (
+                  <ModelLinkCard
+                    key={`${link.clusterId}-${link.kind}-${link.key}`}
+                    link={link}
+                    products={products}
+                    currentCount={members.length}
+                    cardSize={cardSize}
+                    onMerge={() => onMerge(link.clusterId)}
+                    disabled={isDirty}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <span className="text-sm text-muted-foreground">
+              {isDirty
+                ? `Не збережено: ${productsLabel(dirtyCount)}`
+                : "Змін немає"}
+            </span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              · Ctrl+Enter — зберегти
+            </span>
+            <div className="ml-auto flex gap-2">
               <Button
                 variant="outline"
-                size="sm"
-                onClick={handleCancelEditColor}
-                disabled={isRenaming}
+                onClick={() => setDrafts(new Map())}
+                disabled={!isDirty || isSaving}
               >
-                Скасувати
+                Скасувати зміни
               </Button>
               <Button
-                onClick={handleSaveColor}
-                disabled={isRenaming}
+                onClick={() => void handleSave()}
+                disabled={!isDirty || isSaving}
               >
-                {isRenaming ? 'Зберігаю…' : 'Зберегти'}
+                {isSaving ? "Зберігаю…" : "Зберегти"}
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Зміна кольору застосується до всіх товарів кластера.
-            </p>
           </div>
-        ) : null}
+        </DialogContent>
+      </Dialog>
 
-        {links.length > 0 ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3">
-            <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-              <HugeiconsIcon icon={Link01Icon} className="size-3.5" />
-              Можливо, одна модель — перевірте, що саме об’єднаєте
-            </span>
-            {links.map((link) => (
-              <ModelLinkCard
-                key={`${link.clusterId}-${link.kind}-${link.key}`}
-                link={link}
-                products={products}
-                currentCount={members.length}
-                cardSize={cardSize}
-                onMerge={() => onMerge(link.clusterId)}
-              />
-            ))}
-          </div>
-        ) : null}
-
-        {showColorBlocks ? (
-          <div className="flex flex-col gap-3">
-            {colorBlocks.map((block) => (
-              <ColorBlockSection
-                key={block.key || "no-color"}
-                block={block}
-                collapsed={collapsedColorKeys.has(block.key)}
-                selectedProductIds={selectedProductIds}
-                onToggleCollapse={() => toggleColorCollapse(block.key)}
-                onToggleProduct={toggleProduct}
-                onToggleBlock={toggleBlock}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {members.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                mode="embedded"
-                selected={selectedProductIds.has(product.id)}
-                onSelectionChange={() => toggleProduct(product.id)}
-              />
-            ))}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Є незбережені зміни</AlertDialogTitle>
+            <AlertDialogDescription>
+              Змінено {productsLabel(dirtyCount)}. Якщо закрити групу, зміни
+              буде втрачено.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Повернутися</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmClose(false);
+                setDrafts(new Map());
+                onOpenChange(false);
+              }}
+            >
+              Закрити без збереження
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

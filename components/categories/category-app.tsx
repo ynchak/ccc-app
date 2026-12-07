@@ -6,10 +6,12 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
   FileImportIcon,
+  PaintBoardIcon,
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 
 import { AddCategoryDialog } from "@/components/categories/add-category-dialog";
+import { BulkColorDialog } from "@/components/categories/bulk-color-dialog";
 import { BulkRenameDialog } from "@/components/categories/bulk-rename-dialog";
 import { CategoryGroupDialog } from "@/components/categories/category-group-dialog";
 import { CategoryHeaderControls } from "@/components/categories/category-header-controls";
@@ -158,6 +160,7 @@ export function CategoryApp() {
   const [importOpen, setImportOpen] = useState(false);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [bulkRenameOpen, setBulkRenameOpen] = useState(false);
+  const [bulkColorOpen, setBulkColorOpen] = useState(false);
   const [transitionOpen, setTransitionOpen] = useState(false);
   const [clearUserCategoriesOpen, setClearUserCategoriesOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -791,10 +794,25 @@ export function CategoryApp() {
               <HugeiconsIcon icon={Search01Icon} data-icon="inline-start" />
               Перейменувати вибрані
             </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setBulkTargetId("");
+                setBulkColorOpen(true);
+              }}
+            >
+              <HugeiconsIcon icon={PaintBoardIcon} data-icon="inline-start" />
+              Змінити кольори
+            </Button>
           </div>
         </div>
       ) : null}
 
+      <BulkColorDialog
+        open={bulkColorOpen}
+        onOpenChange={setBulkColorOpen}
+        clusterIds={[...selectedClusterIds]}
+      />
       <BulkRenameDialog
         open={bulkRenameOpen}
         onOpenChange={setBulkRenameOpen}

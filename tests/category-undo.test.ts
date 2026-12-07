@@ -90,41 +90,52 @@ test("категории: запись отмены хранит только з
   assert.equal(entry.previousProducts.size, 0);
 });
 
-test("категории: массовая замена меняет название группы, а не пересчитывает его", async () => {
+test("категории: массовая замена меняет название группы той же заменой", async () => {
   const { useCategoryStore } = await import("@/lib/store/category-store");
   const store = () => useCategoryStore.getState();
 
   await store().importFile("batch.csv", SYNTHETIC_CSV);
   const target = [...store().clusters.values()].find((cluster) =>
-    cluster.productIds.some((id) =>
-      store().products.get(id)?.goodsTitle.includes("тестов"),
-    ),
+    cluster.title.includes("тестов"),
   );
   assert.ok(target);
-
-  // Ручное название группы, отличное от названия первого товара; названия
-  // товаров при этом не меняются.
-  const unchanged = new Map(
-    target.productIds.map((id) => {
-      const product = store().products.get(id)!;
-      return [
-        id,
-        { goodsTitle: product.goodsTitle, goodsTitleUk: product.goodsTitleUk },
-      ];
-    }),
-  );
-  assert.ok(
-    await store().renameClusterProducts(
-      target.id,
-      "Моя тестова група",
-      "Моя тестова група UA",
-      unchanged,
-    ),
-  );
+  const before = target.title;
 
   const count = await store().renameClustersBatch([target.id], "тестов", "ТЕСТ");
   assert.ok(count > 0);
-  const updated = store().clusters.get(target.id)!;
-  assert.equal(updated.title, "Моя ТЕСТа група");
-  assert.equal(updated.titleUk, "Моя ТЕСТа група UA");
+  assert.equal(
+    store().clusters.get(target.id)!.title,
+    before.split("тестов").join("ТЕСТ"),
+  );
+});
+
+test("категории: правки таблицы — одна запись отмены, название группы за первым товаром", async () => {
+  const { useCategoryStore } = await import("@/lib/store/category-store");
+  const store = () => useCategoryStore.getState();
+
+  await store().importFile("edit.csv", SYNTHETIC_CSV);
+  const target = [...store().clusters.values()].find(
+    (cluster) => cluster.productIds.length >= 2,
+  );
+  assert.ok(target);
+  const initial = snapshot(store().clusters, store().products);
+  const [firstId, secondId] = [...target.productIds].sort(
+    (a, b) => store().products.get(a)!.order - store().products.get(b)!.order,
+  );
+
+  const count = await store().editClusterProducts(target.id, [
+    { productId: firstId, goodsTitle: "Штани нові", goodsTitleUk: "Штани нові UA" },
+    { productId: secondId, color: "Чорний" },
+    // Пустое название RU не сохраняется.
+    { productId: secondId, goodsTitle: "  " },
+  ]);
+  assert.equal(count, 2);
+  assert.equal(store().products.get(firstId)?.goodsTitle, "Штани нові");
+  assert.equal(store().products.get(secondId)?.color, "Чорний");
+  assert.notEqual(store().products.get(secondId)?.goodsTitle, "");
+  assert.equal(store().clusters.get(target.id)?.title, "Штани нові");
+  assert.equal(store().clusters.get(target.id)?.titleUk, "Штани нові UA");
+
+  assert.ok(await store().undo());
+  assert.deepEqual(snapshot(store().clusters, store().products), initial);
 });

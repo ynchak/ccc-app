@@ -31,11 +31,14 @@ test("категории: цвет меняется по блокам, а не �
   const blocks = splitProductsByColor(members);
   assert.ok(blocks.length >= 2, "нужны минимум два цветовых блока");
 
-  const ok = await state.updateClusterColors(merged.id, [
-    { productIds: blocks[0].products.map((p) => p.id), color: "Червоний" },
-    { productIds: blocks[1].products.map((p) => p.id), color: "Зелений" },
+  const count = await state.editClusterProducts(merged.id, [
+    ...blocks[0].products.map((p) => ({ productId: p.id, color: "Червоний" })),
+    ...blocks[1].products.map((p) => ({ productId: p.id, color: "Зелений" })),
   ]);
-  assert.ok(ok);
+  assert.equal(
+    count,
+    blocks[0].products.length + blocks[1].products.length,
+  );
 
   state = useCategoryStore.getState();
   for (const product of blocks[0].products) {
@@ -69,9 +72,30 @@ test("категории: товары не из группы не перекр�
   const outsider = b.productIds[0];
   const before = state.products.get(outsider)?.color;
 
-  const ok = await state.updateClusterColors(a.id, [
-    { productIds: [outsider], color: "Фіолетовий" },
+  const count = await state.editClusterProducts(a.id, [
+    { productId: outsider, color: "Фіолетовий" },
   ]);
-  assert.equal(ok, false);
+  assert.equal(count, 0);
   assert.equal(useCategoryStore.getState().products.get(outsider)?.color, before);
+});
+
+test("категории: цвет меняется сразу в нескольких группах одной записью отмены", async () => {
+  const { useCategoryStore } = await import("@/lib/store/category-store");
+  await useCategoryStore.getState().importFile("bulk-color.csv", SYNTHETIC_CSV);
+  let state = useCategoryStore.getState();
+  const [a, b] = [...state.clusters.values()];
+  assert.ok(a && b);
+  const ids = [a.productIds[0], b.productIds[0]];
+  const before = ids.map((id) => state.products.get(id)?.color);
+
+  const count = await state.recolorProducts([
+    { productIds: ids, color: "Коричневий" },
+  ]);
+  assert.equal(count, 2);
+  state = useCategoryStore.getState();
+  for (const id of ids) assert.equal(state.products.get(id)?.color, "Коричневий");
+
+  assert.ok(await state.undo());
+  state = useCategoryStore.getState();
+  assert.deepEqual(ids.map((id) => state.products.get(id)?.color), before);
 });
