@@ -1,5 +1,6 @@
 import { articleBase } from "@/lib/jev/candidates";
 import type { CategoryCluster, Product } from "@/lib/types";
+import { compareUk } from "@/lib/compare";
 
 /** Признак, по которому кластеры считаются возможной одной моделью. */
 export type ModelLinkKind = "article" | "mdg" | "title";
@@ -130,7 +131,7 @@ export function buildModelLinks(
     list.sort(
       (a, b) =>
         b.productCount - a.productCount ||
-        a.title.localeCompare(b.title, "uk"),
+        compareUk(a.title, b.title),
     );
     if (list.length > 5) list.length = 5;
   }

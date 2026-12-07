@@ -20,6 +20,8 @@ import { groupsLabel, productsLabel } from "@/lib/plural";
 import { notify } from "@/lib/store/toast-store";
 import { useAppStore } from "@/lib/store/app-store";
 import type { Group, Product } from "@/lib/types";
+import { compareUk } from "@/lib/compare";
+import { UNCATEGORIZED } from "@/lib/product";
 
 
 /**
@@ -79,7 +81,7 @@ export function MergeGroupsDialog({
           group.title.toLowerCase().includes(q) ||
           String(group.number).includes(q),
       )
-      .sort((a, b) => a.title.localeCompare(b.title, "uk"));
+      .sort((a, b) => compareUk(a.title, b.title));
   }, [groups, selected, selectedIds, query]);
 
   const totalProducts = selected.reduce(
@@ -140,7 +142,7 @@ export function MergeGroupsDialog({
                   </span>
                   <span className="min-w-0 truncate text-xs text-muted-foreground">
                     {productsLabel(group.productIds.length)} ·{" "}
-                    {group.categoryTitle || "Без категорії"}
+                    {group.categoryTitle || UNCATEGORIZED}
                   </span>
                 </span>
                 <Button
@@ -296,7 +298,7 @@ export function MoveProductsDialog({
           group.title.toLowerCase().includes(q) ||
           String(group.number).includes(q),
       )
-      .sort((a, b) => a.title.localeCompare(b.title, "uk"));
+      .sort((a, b) => compareUk(a.title, b.title));
   }, [groups, selectedProducts.length, mixedCategories, categoryId, query]);
 
   // Dev-only предупреждение: если категория выбрана, но групп не найдено,
@@ -365,7 +367,7 @@ export function MoveProductsDialog({
               : mixedCategories
                 ? "Вибрано товари з різних категорій."
                 : `Категорія: ${
-                    selectedProducts[0]?.categoryTitle || "Без категорії"
+                    selectedProducts[0]?.categoryTitle || UNCATEGORIZED
                   }`}
           </DialogDescription>
         </DialogHeader>

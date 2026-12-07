@@ -35,6 +35,7 @@ import { gomerProductUrl, rozetkaProductUrl } from "@/lib/product-links";
 import { formatPriceUah } from "@/lib/price";
 import { useAppStore } from "@/lib/store/app-store";
 import type { Product } from "@/lib/types";
+import { productCategoryTitle } from "@/lib/product";
 
 /** Режим отображения карточки. */
 export type ProductCardMode = "product" | "group" | "embedded" | "preview";
@@ -409,7 +410,7 @@ export const ProductCard = memo(function ProductCard({
                 variant="outline"
                 className="max-w-full truncate text-[10px] text-muted-foreground"
               >
-                {product.originalCategoryTitle ?? product.categoryTitle}
+                {productCategoryTitle(product)}
               </Badge>
             ) : null}
           </div>

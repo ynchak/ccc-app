@@ -1,4 +1,5 @@
 import type { Group, Product } from "@/lib/types";
+import { compareUk } from "@/lib/compare";
 
 /**
  * Строки экспорта режима Группировка (файл не из потока Категорий):
@@ -43,10 +44,10 @@ export function buildExportRows(
       if (a.row.groupTitle !== b.row.groupTitle) {
         if (!a.row.groupTitle) return 1;
         if (!b.row.groupTitle) return -1;
-        return a.row.groupTitle.localeCompare(b.row.groupTitle, "uk");
+        return compareUk(a.row.groupTitle, b.row.groupTitle);
       }
       if (a.row.categoryTitle !== b.row.categoryTitle) {
-        return a.row.categoryTitle.localeCompare(b.row.categoryTitle, "uk");
+        return compareUk(a.row.categoryTitle, b.row.categoryTitle);
       }
       return a.order - b.order;
     })

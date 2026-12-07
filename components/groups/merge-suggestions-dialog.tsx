@@ -37,6 +37,7 @@ import { productsLabel } from "@/lib/plural";
 import { cardImageUrl } from "@/lib/product-images";
 import { useAppStore } from "@/lib/store/app-store";
 import { notify } from "@/lib/store/toast-store";
+import { UNCATEGORIZED } from "@/lib/product";
 
 /** Сколько товаров показывать в группе до кнопки «Показати всі». */
 const PREVIEW_LIMIT = 5;
@@ -460,7 +461,7 @@ export function MergeSuggestionsDialog({
                 </strong>
               </span>
               <span className="truncate">
-                {a.categoryTitle || "Без категорії"}
+                {a.categoryTitle || UNCATEGORIZED}
               </span>
             </div>
 

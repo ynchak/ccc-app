@@ -26,16 +26,16 @@
 
 - [ ] `DatasetSidebar` + хук `useInlineRename`: объединить `components/app-sidebar.tsx` и `CategorySidebar` из `category-app.tsx` (~200 строк копии).
 - [ ] `persistGroupedDataset(draft, products, groups)`: общий код из `app-store.importFile` и `category-store.transitionToGrouping` (numberByGroup, saveDataset, productIdByOrder, linkedGroups).
-- [ ] `matchesProductQuery`: поиск по title/article/goodsId — 3 копии (`filterVisibleGroups`, `useVisibleCategoryClusters`, `matchesQuery` в category-app).
-- [ ] `isProductChanged(cluster, product)`: общий предикат для `isClusterChanged` и `changedProductsCount`.
+- [x] `matchesGroupQuery` / `matchesProductQuery` в `lib/product.ts`: поиск в `filterVisibleGroups` и в category-app (третья копия ушла с мёртвым кодом).
+- [x] `isProductChanged` / `isCategoryChanged` в category-store: общий предикат для `isClusterChanged`, `changedProductsCount`, карточки и диалога группы.
 - [ ] `emptyCleanupResult(total, overrides)` вместо 7 литералов в `cleanTitlesWithLlm`.
 - [ ] `runPool(items, concurrency, fn)` в `lib/` — два ручных пула воркеров в `cleanTitlesWithLlm`.
 - [ ] `createGroupRecord(...)`: дубль объекта группы в `addGroup`+`groups.set` и maxOrder/maxNumber (`ensureOwnGroup`, `createGroupFromProducts`).
 - [ ] Общий хелпер «слить дубликаты в целевую группу» для `renameGroup` и `resetGroupTitle`.
 - [ ] Общий API-клиент для `lib/llm/client.ts` и `lib/jev/client.ts`.
-- [ ] `lib/openrouter.ts`: `authorized()`, fetch с таймаутом, маппинг ошибок из двух роутов `app/api/clean-titles` и `app/api/group-matches`. Упростить тернарник `401 ? 502 : 429 ? 429 : 502` → `status === 429 ? 429 : 502`.
-- [ ] Мелкие утилиты: `sortProductIds` (в обоих сторах), `toggleInSet` (6 мест), SSR-safe localStorage (app-store + category-view-store), сортировка кластеров по `order` (5 раз), `productCategoryId(p)` вместо `originalCategoryId ?? categoryId` (12), константа `UNCATEGORIZED = "Без категорії"` (11), `compareUk` (22 `localeCompare(…, "uk")`).
-- [ ] Одна константа для ключа `"activeDatasetId"` (`ACTIVE_DATASET_KEY` / `GROUPING_ACTIVE_DATASET_KEY`); единый способ `renameDataset` в обоих сторах.
+- [ ] `lib/openrouter.ts`: `authorized()`, fetch с таймаутом, маппинг ошибок из двух роутов `app/api/clean-titles` и `app/api/group-matches`. (Тернарник статуса уже упрощён на этапе 1.)
+- [x] Мелкие утилиты (`lib/compare.ts`, `lib/product.ts`, `lib/set.ts`, `lib/store/safe-storage.ts`): `sortProductIds` (в обоих сторах), `toggleInSet` (6 мест), SSR-safe localStorage (app-store + category-view-store), сортировка кластеров по `order` (5 раз), `productCategoryId(p)` вместо `originalCategoryId ?? categoryId` (12), константа `UNCATEGORIZED = "Без категорії"` (11), `compareUk` (22 `localeCompare(…, "uk")`).
+- [x] Ключи настроек в `lib/settings-keys.ts`; `renameDataset` в обоих сторах через атомарный `dbRenameDataset` (`putDataset` удалён).
 
 - [x] **Экспорт:** `unified-xlsx.ts` выбирает формат по `flow`: поток Категорий (режим Категории и Группировка после них) — два файла `-categories`/`-changes`, как раньше; обычная Группировка — один файл `id / Название / Категория / Группа`. Строки собираются чистыми функциями `lib/export/rows.ts` и `lib/export/change-rows.ts` (покрыты тестами); `category-rows.ts`, `final-rows.ts` удалены.
 

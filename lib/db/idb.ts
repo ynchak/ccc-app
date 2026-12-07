@@ -257,12 +257,6 @@ export async function deleteCategories(ids: string[]): Promise<void> {
   await tx.done;
 }
 
-/** Записывает изменённый датасет. */
-export async function putDataset(dataset: Dataset): Promise<void> {
-  const db = await getDb();
-  await db.put("datasets", dataset);
-}
-
 /** Читает все датасеты. */
 export async function loadDatasets(): Promise<Dataset[]> {
   const db = await getDb();

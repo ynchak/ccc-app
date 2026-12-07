@@ -80,27 +80,10 @@ import {
   useCategoryView,
   useCategoryViewStore,
 } from "@/lib/store/category-view-store";
+import { matchesGroupQuery } from "@/lib/product";
 import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, Dataset, Product } from "@/lib/types";
 
-
-function matchesQuery(
-  cluster: CategoryCluster,
-  query: string,
-  products: Map<number, Product>,
-): boolean {
-  if (cluster.title.toLowerCase().includes(query)) return true;
-  if (String(cluster.number).includes(query)) return true;
-  return cluster.productIds.some((productId) => {
-    const product = products.get(productId);
-    if (!product) return false;
-    return (
-      product.goodsTitle.toLowerCase().includes(query) ||
-      product.goodsArticle.toLowerCase().includes(query) ||
-      product.goodsId.toLowerCase().includes(query)
-    );
-  });
-}
 
 function withFilteredClusters(
   section: CategorySection,
@@ -626,7 +609,7 @@ export function CategoryApp() {
       const matched = categoryMatch
         ? section.clusters
         : section.clusters.filter((cluster) =>
-            matchesQuery(cluster, query, products),
+            matchesGroupQuery(cluster, query, products),
           );
       if (!categoryMatch && matched.length === 0) return [];
       return [withFilteredClusters(section, matched, products)];

@@ -7,6 +7,8 @@
  * номер, а номера удалённых групп не переиспользуются.
  */
 
+import { compareByCategoryAndTitle } from "@/lib/compare";
+
 interface NumberedGroup {
   id: number;
   number?: number;
@@ -50,11 +52,7 @@ export function normalizeGroupNumbers<T extends NumberedGroup>(
   }
 
   let nextNumber = Math.max(0, ...used) + 1;
-  missing.sort(
-    (a, b) =>
-      (a.categoryTitle || "").localeCompare(b.categoryTitle || "", "uk") ||
-      (a.title || "").localeCompare(b.title || "", "uk"),
-  );
+  missing.sort(compareByCategoryAndTitle);
 
   const assigned = new Map<number, number>();
   for (const group of missing) {

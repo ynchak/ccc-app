@@ -35,10 +35,12 @@ import type { ModelLink } from "@/lib/category/links";
 import { productsLabel } from "@/lib/plural";
 import {
   clusterCategories,
+  isCategoryChanged,
   targetCategoryFor,
   useCategoryStore,
 } from "@/lib/store/category-store";
 import type { CategoryCluster, CategoryRef, Product } from "@/lib/types";
+import { toggleInSet } from "@/lib/set";
 
 /** Превью другой группы, с которой предлагается объединение. */
 function ModelLinkCard({
@@ -272,12 +274,7 @@ export function CategoryGroupDialog({
       : mixed || draftCategoryId !== currentCategoryId);
 
   const toggleProduct = (productId: number) => {
-    setSelectedProductIds((current) => {
-      const next = new Set(current);
-      if (next.has(productId)) next.delete(productId);
-      else next.add(productId);
-      return next;
-    });
+    setSelectedProductIds((current) => toggleInSet(current, productId));
   };
 
   /** Выбирает все товары блока целиком или снимает выбор со всех. */
@@ -294,12 +291,7 @@ export function CategoryGroupDialog({
   };
 
   const toggleColorCollapse = (key: string) => {
-    setCollapsedColorKeys((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setCollapsedColorKeys((current) => toggleInSet(current, key));
   };
 
   const handleStartEditTitle = () => {
@@ -450,12 +442,7 @@ export function CategoryGroupDialog({
             </Badge>
           ))}
           {target &&
-          cluster.targetCategoryId &&
-          members.some(
-            (product) =>
-              (product.originalCategoryId ?? product.categoryId) !==
-              cluster.targetCategoryId,
-          ) ? (
+          members.some((product) => isCategoryChanged(cluster, product)) ? (
             <Badge variant="secondary">Буде перенесено</Badge>
           ) : null}
           {mixed ? (

@@ -65,6 +65,7 @@ import {
 } from "@/lib/store/app-store";
 import { notify } from "@/lib/store/toast-store";
 import type { Group, Product } from "@/lib/types";
+import { UNCATEGORIZED } from "@/lib/product";
 
 /** Зона создания новой группы перетаскиванием. */
 function NewGroupDropZone({
@@ -770,7 +771,7 @@ export function AppShell() {
                         {showCategoryHeader ? (
                           <div className="sticky top-0 z-30 -mx-4 flex items-baseline gap-2 border-b bg-background px-4 py-2">
                             <h2 className="text-sm font-semibold">
-                              {group.categoryTitle || "Без категорії"}
+                              {group.categoryTitle || UNCATEGORIZED}
                             </h2>
                             <span className="text-xs text-muted-foreground">
                               {groupsLabel(groupCount)}

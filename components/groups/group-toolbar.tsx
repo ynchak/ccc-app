@@ -35,6 +35,7 @@ import {
   type QuickFilter,
   type SortBy,
 } from "@/lib/store/app-store";
+import { UNCATEGORIZED } from "@/lib/product";
 
 /** Подписи вариантов сортировки. */
 const SORT_LABELS: Record<SortBy, string> = {
@@ -128,7 +129,7 @@ export function GroupHeaderControls({
     if (value === null) return "Усі категорії";
     return (
       categories.find((category) => category.id === value)?.title ??
-      (value === "" ? "Без категорії" : value)
+      (value === "" ? UNCATEGORIZED : value)
     );
   };
 

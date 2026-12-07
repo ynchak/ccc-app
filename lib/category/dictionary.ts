@@ -1,4 +1,5 @@
 import type { CategoryRef } from "@/lib/types";
+import { compareUk } from "@/lib/compare";
 
 /**
  * Мультиязычный поиск по категории: запрос сверяется с id и всеми
@@ -20,5 +21,5 @@ export function matchesCategoryQuery(
 
 /** Порядок категорий в списках — по отображаемому названию. */
 export function compareCategories(a: CategoryRef, b: CategoryRef): number {
-  return a.title.localeCompare(b.title, "uk");
+  return compareUk(a.title, b.title);
 }

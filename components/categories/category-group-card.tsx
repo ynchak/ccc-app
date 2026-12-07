@@ -3,7 +3,10 @@
 import { memo, useCallback, useMemo } from "react";
 
 import { ProductCard } from "@/components/groups/product-card";
-import { clusterCategories } from "@/lib/store/category-store";
+import {
+  clusterCategories,
+  isCategoryChanged,
+} from "@/lib/store/category-store";
 import type { CategoryCluster, Product } from "@/lib/types";
 
 /**
@@ -62,14 +65,9 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
       groupCategories={categories}
       groupMixed={categories.length > 1}
       groupLinkedCount={linkedCount}
-      groupTransferred={
-        cluster.targetCategoryId != null &&
-        members.some(
-          (product) =>
-            (product.originalCategoryId ?? product.categoryId) !==
-            cluster.targetCategoryId,
-        )
-      }
+      groupTransferred={members.some((product) =>
+        isCategoryChanged(cluster, product),
+      )}
     />
   );
 });

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 
 import { parseAndGroupCsv } from "@/lib/csv/import-worker";
 import { buildImportPreview, type ImportPreviewSummary } from "@/lib/csv/preview";
@@ -80,6 +80,15 @@ import {
   type PageSize,
 } from "@/lib/pagination";
 import { sortGroupProducts } from "@/lib/grouping/product-sort";
+import { compareByCategoryAndTitle, compareUk } from "@/lib/compare";
+import {
+  matchesGroupQuery,
+  sortProductIds,
+  UNCATEGORIZED,
+} from "@/lib/product";
+import { toggleInSet } from "@/lib/set";
+import { GROUPING_ACTIVE_DATASET_KEY } from "@/lib/settings-keys";
+import { safeLocalStorage } from "@/lib/store/safe-storage";
 import type { Dataset, Group, Product } from "@/lib/types";
 
 /** Сортировка групп. */
@@ -132,16 +141,9 @@ function createRestoreGroupRequest(
 }
 
 /** Безопасное хранилище для SSR. */
-const filterStorage = createJSONStorage<Pick<AppState, "filtersByDataset">>(
-  () =>
-    typeof window !== "undefined"
-      ? window.localStorage
-      : {
-          getItem: () => null,
-          setItem: () => undefined,
-          removeItem: () => undefined,
-        },
-);
+const filterStorage = safeLocalStorage<
+  Pick<AppState, "filtersByDataset" | "groupExpandedByDataset">
+>();
 
 /** Результат автоматической очистки названий. */
 export interface CleanupRunResult {
@@ -275,7 +277,6 @@ interface AppState {
   undo: () => Promise<boolean>;
 }
 
-const ACTIVE_DATASET_KEY = "activeDatasetId";
 const UNDO_LIMIT = 20;
 
 /** Собирает индекс товар → группа. */
@@ -403,29 +404,8 @@ export function filterVisibleGroups({
           break;
       }
 
-      if (!query) return true;
-      if (group.title.toLowerCase().includes(query)) return true;
-      if (String(group.number).includes(query)) return true;
-      return group.productIds.some((id) => {
-        const product = products.get(id);
-        if (!product) return false;
-        return (
-          product.goodsTitle.toLowerCase().includes(query) ||
-          product.goodsArticle.toLowerCase().includes(query) ||
-          product.goodsId.toLowerCase().includes(query)
-        );
-      });
+      return !query || matchesGroupQuery(group, query, products);
     });
-}
-
-/** Сортирует id товаров в порядке исходного файла. */
-function sortProductIds(
-  ids: number[],
-  products: Map<number, Product>,
-): number[] {
-  return [...ids].sort(
-    (a, b) => (products.get(a)?.order ?? 0) - (products.get(b)?.order ?? 0),
-  );
 }
 
 /** Удаляет товары из всех групп, кроме указанной. */
@@ -814,7 +794,7 @@ export const useAppStore = create<AppState>()(
       set({ datasets });
 
       if (datasets.length === 0) return;
-      const storedId = await getSetting<number>(ACTIVE_DATASET_KEY);
+      const storedId = await getSetting<number>(GROUPING_ACTIVE_DATASET_KEY);
       const active =
         datasets.find((d) => d.id === storedId) ?? datasets[0];
       await get().switchDataset(active.id);
@@ -845,11 +825,7 @@ export const useAppStore = create<AppState>()(
         // сортировки (категория, затем название). Дальше они не меняются.
         const numberByGroup = new Map(
           [...merged]
-            .sort(
-              (a, b) =>
-                a.categoryTitle.localeCompare(b.categoryTitle, "uk") ||
-                a.title.localeCompare(b.title, "uk"),
-            )
+            .sort(compareByCategoryAndTitle)
             .map((group, index) => [group, index + 1]),
         );
 
@@ -937,7 +913,7 @@ export const useAppStore = create<AppState>()(
           undoStack: [],
           lastSavedAt: Date.now(),
         });
-        await setSetting(ACTIVE_DATASET_KEY, datasetId.datasetId);
+        await setSetting(GROUPING_ACTIVE_DATASET_KEY, datasetId.datasetId);
 
         return { datasetId: datasetId.datasetId, autoMergedCount };
       } finally {
@@ -1037,7 +1013,7 @@ export const useAppStore = create<AppState>()(
           undoStack: [],
           lastSavedAt: Date.now(),
         });
-        await setSetting(ACTIVE_DATASET_KEY, datasetId);
+        await setSetting(GROUPING_ACTIVE_DATASET_KEY, datasetId);
       } finally {
         set({ isLoading: false });
       }
@@ -1215,10 +1191,7 @@ export const useAppStore = create<AppState>()(
     },
 
     toggleGroupSelection(groupId) {
-      const next = new Set(get().selectedGroupIds);
-      if (next.has(groupId)) next.delete(groupId);
-      else next.add(groupId);
-      set({ selectedGroupIds: next });
+      set({ selectedGroupIds: toggleInSet(get().selectedGroupIds, groupId) });
     },
 
     clearGroupSelection() {
@@ -1226,10 +1199,9 @@ export const useAppStore = create<AppState>()(
     },
 
     toggleProductSelection(productId) {
-      const next = new Set(get().selectedProductIds);
-      if (next.has(productId)) next.delete(productId);
-      else next.add(productId);
-      set({ selectedProductIds: next });
+      set({
+        selectedProductIds: toggleInSet(get().selectedProductIds, productId),
+      });
     },
 
     selectProducts(productIds) {
@@ -2297,14 +2269,11 @@ export const useAppStore = create<AppState>()(
 function compareGroups(a: Group, b: Group, sortBy: SortBy): number {
   switch (sortBy) {
     case "title":
-      return a.title.localeCompare(b.title, "uk");
+      return compareUk(a.title, b.title);
     case "count":
       return b.productIds.length - a.productIds.length;
     case "category":
-      return (
-        a.categoryTitle.localeCompare(b.categoryTitle, "uk") ||
-        a.title.localeCompare(b.title, "uk")
-      );
+      return compareByCategoryAndTitle(a, b);
     default:
       return a.order - b.order;
   }
@@ -2447,13 +2416,11 @@ export function useCategories() {
       else
         map.set(group.categoryId, {
           id: group.categoryId,
-          title: group.categoryTitle || "Без категорії",
+          title: group.categoryTitle || UNCATEGORIZED,
           count: 1,
         });
     }
-    return [...map.values()].sort((a, b) =>
-      a.title.localeCompare(b.title, "uk"),
-    );
+    return [...map.values()].sort((a, b) => compareUk(a.title, b.title));
   }, [groups]);
 }
 

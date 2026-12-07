@@ -1,4 +1,5 @@
 import type { CategoryCluster, Group, Product } from "@/lib/types";
+import { productCategoryId } from "@/lib/product";
 
 /** Строка файла изменений названия/цвета/группы. */
 export interface ChangeRow {
@@ -60,7 +61,7 @@ export function buildChangeExportRows(
     const groupId = source.productToGroup?.get(product.id);
     const group = groupId !== undefined ? groupById.get(groupId) : undefined;
 
-    const originalId = product.originalCategoryId ?? product.categoryId;
+    const originalId = productCategoryId(product);
     const currentId = cluster?.targetCategoryId ?? product.categoryId;
 
     const titleWas = product.originalGoodsTitle ?? product.goodsTitle;

@@ -1,7 +1,9 @@
 "use client";
 
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
+
+import { safeLocalStorage } from "@/lib/store/safe-storage";
 
 import type { PageSize } from "@/lib/pagination";
 
@@ -31,16 +33,7 @@ const DEFAULT_VIEW: CategoryViewState = {
   pageSize: CATEGORY_PAGE_SIZE_DEFAULT,
 };
 
-const viewStorage = createJSONStorage<Pick<CategoryViewStore, "views">>(
-  () =>
-    typeof window !== "undefined"
-      ? window.localStorage
-      : {
-          getItem: () => null,
-          setItem: () => undefined,
-          removeItem: () => undefined,
-        },
-);
+const viewStorage = safeLocalStorage<Pick<CategoryViewStore, "views">>();
 
 interface CategoryViewStore {
   views: Record<string, CategoryViewState>;

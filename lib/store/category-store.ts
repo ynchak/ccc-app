@@ -17,7 +17,7 @@ import {
   loadDatasets,
   loadProducts,
   putCategoryClusters,
-  putDataset,
+  renameDataset as dbRenameDataset,
   putGroups,
   putProducts,
   saveCategory,
@@ -39,6 +39,19 @@ import {
   normalizeCardWidth,
   type CardWidth,
 } from "@/lib/card-size";
+import { compareByCategoryAndTitle, compareUk } from "@/lib/compare";
+import {
+  productCategoryId,
+  productCategoryTitle,
+  sortProductIds,
+  UNCATEGORIZED,
+} from "@/lib/product";
+import { toggleInSet } from "@/lib/set";
+import {
+  CATEGORY_ACTIVE_DATASET_KEY,
+  CATEGORY_CARD_SIZE_KEY,
+  GROUPING_ACTIVE_DATASET_KEY,
+} from "@/lib/settings-keys";
 import type {
   CategoryCluster,
   CategoryEntry,
@@ -48,9 +61,6 @@ import type {
   Product,
 } from "@/lib/types";
 
-const CATEGORY_ACTIVE_DATASET_KEY = "activeCategoryDatasetId";
-const GROUPING_ACTIVE_DATASET_KEY = "activeDatasetId";
-const CATEGORY_CARD_SIZE_KEY = "categoryCardSize";
 const UNDO_LIMIT = 20;
 
 interface CategoryUndoEntry {
@@ -58,16 +68,6 @@ interface CategoryUndoEntry {
   datasetId: number;
   clusters: CategoryCluster[];
   products?: Product[];
-}
-
-/** Стабильный порядок товаров в группе — как в исходном файле. */
-function sortProductIds(
-  ids: number[],
-  products: Map<number, Product>,
-): number[] {
-  return [...new Set(ids)].sort(
-    (a, b) => (products.get(a)?.order ?? 0) - (products.get(b)?.order ?? 0),
-  );
 }
 
 /** Псевдокатегория для смешанных групп без решения. */
@@ -93,16 +93,13 @@ export function clusterCategories(
   for (const productId of cluster.productIds) {
     const product = products.get(productId);
     if (!product) continue;
-    const id = product.originalCategoryId ?? product.categoryId;
-    const title =
-      product.originalCategoryTitle ?? product.categoryTitle ?? "Без категорії";
+    const id = productCategoryId(product);
+    const title = productCategoryTitle(product) || UNCATEGORIZED;
     const existing = counts.get(id);
     if (existing) existing.count++;
     else counts.set(id, { id, title, count: 1 });
   }
-  return [...counts.values()].sort((a, b) =>
-    a.title.localeCompare(b.title, "uk"),
-  );
+  return [...counts.values()].sort((a, b) => compareUk(a.title, b.title));
 }
 
 /** Категория, которая уйдёт в экспорт для товара. */
@@ -117,13 +114,36 @@ export function targetCategoryFor(
         cluster.targetCategoryTitle ||
         product.originalCategoryTitle ||
         product.categoryTitle ||
-        "Без категорії",
+        UNCATEGORIZED,
     };
   }
   return {
-    id: product.originalCategoryId ?? product.categoryId,
-    title: product.originalCategoryTitle ?? product.categoryTitle,
+    id: productCategoryId(product),
+    title: productCategoryTitle(product),
   };
+}
+
+/** Переносится ли товар в другую категорию решением по кластеру. */
+export function isCategoryChanged(
+  cluster: CategoryCluster,
+  product: Product,
+): boolean {
+  return (
+    Boolean(cluster.targetCategoryId) &&
+    productCategoryId(product) !== cluster.targetCategoryId
+  );
+}
+
+/** Изменится ли у товара категория или название относительно исходных. */
+export function isProductChanged(
+  cluster: CategoryCluster,
+  product: Product,
+): boolean {
+  const titleChanged =
+    product.goodsTitle !== (product.originalGoodsTitle ?? product.goodsTitle) ||
+    product.goodsTitleUk !==
+      (product.originalGoodsTitleUk ?? product.goodsTitleUk);
+  return isCategoryChanged(cluster, product) || titleChanged;
 }
 
 /** Менялась ли категория кластера или название любого товара относительно исходной. */
@@ -133,16 +153,7 @@ export function isClusterChanged(
 ): boolean {
   return cluster.productIds.some((productId) => {
     const product = products.get(productId);
-    if (!product) return false;
-    const categoryChanged =
-      cluster.targetCategoryId &&
-      (product.originalCategoryId ?? product.categoryId) !==
-        cluster.targetCategoryId;
-    const titleChanged =
-      product.goodsTitle !== (product.originalGoodsTitle ?? product.goodsTitle) ||
-      product.goodsTitleUk !==
-        (product.originalGoodsTitleUk ?? product.goodsTitleUk);
-    return categoryChanged || titleChanged;
+    return product !== undefined && isProductChanged(cluster, product);
   });
 }
 
@@ -155,18 +166,7 @@ export function changedProductsCount(
   for (const cluster of clusters) {
     for (const productId of cluster.productIds) {
       const product = products.get(productId);
-      if (!product) continue;
-      const categoryChanged =
-        cluster.targetCategoryId &&
-        (product.originalCategoryId ?? product.categoryId) !==
-          cluster.targetCategoryId;
-      const titleChanged =
-        product.goodsTitle !== (product.originalGoodsTitle ?? product.goodsTitle) ||
-        product.goodsTitleUk !==
-          (product.originalGoodsTitleUk ?? product.goodsTitleUk);
-      if (categoryChanged || titleChanged) {
-        count++;
-      }
+      if (product && isProductChanged(cluster, product)) count++;
     }
   }
   return count;
@@ -495,13 +495,11 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   async renameDataset(datasetId, name) {
     const value = name.trim();
     if (!value) return false;
-    const dataset = get().datasets.find((item) => item.id === datasetId);
-    if (!dataset) return false;
-    const updated = { ...dataset, name: value };
-    await putDataset(updated);
+    if (!get().datasets.some((item) => item.id === datasetId)) return false;
+    await dbRenameDataset(datasetId, value);
     set({
       datasets: get().datasets.map((item) =>
-        item.id === datasetId ? updated : item,
+        item.id === datasetId ? { ...item, name: value } : item,
       ),
     });
     return true;
@@ -553,10 +551,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   toggleClusterSelection(clusterId) {
-    const next = new Set(get().selectedClusterIds);
-    if (next.has(clusterId)) next.delete(clusterId);
-    else next.add(clusterId);
-    set({ selectedClusterIds: next });
+    set({ selectedClusterIds: toggleInSet(get().selectedClusterIds, clusterId) });
   },
 
   addClusterSelection(clusterIds) {
@@ -908,7 +903,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     for (const productId of cluster.productIds) {
       const product = state.products.get(productId);
       if (!product) continue;
-      const categoryId = product.originalCategoryId ?? product.categoryId;
+      const categoryId = productCategoryId(product);
       const list = buckets.get(categoryId);
       if (list) list.push(productId);
       else buckets.set(categoryId, [productId]);
@@ -973,7 +968,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     for (const productId of moved) {
       const product = state.products.get(productId);
       if (!product) continue;
-      const categoryId = product.originalCategoryId ?? product.categoryId;
+      const categoryId = productCategoryId(product);
       const list = buckets.get(categoryId);
       if (list) list.push(productId);
       else buckets.set(categoryId, [productId]);
@@ -1173,11 +1168,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
       const numberByGroup = new Map(
         [...groups]
-          .sort(
-            (a, b) =>
-              a.categoryTitle.localeCompare(b.categoryTitle, "uk") ||
-              a.title.localeCompare(b.title, "uk"),
-          )
+          .sort(compareByCategoryAndTitle)
           .map((group, index) => [group, index + 1]),
       );
 
@@ -1305,8 +1296,7 @@ export function useCategorySections(): CategorySection[] {
       list: CategoryCluster[],
     ): CategorySection => {
       const sorted = [...list].sort(
-        (a, b) =>
-          a.title.localeCompare(b.title, "uk") || a.number - b.number,
+        (a, b) => compareUk(a.title, b.title) || a.number - b.number,
       );
       return {
         id,
@@ -1347,14 +1337,14 @@ export function useCategorySections(): CategorySection[] {
           first?.targetCategoryTitle ||
             firstProduct?.originalCategoryTitle ||
             firstProduct?.categoryTitle ||
-            "Без категорії",
+            UNCATEGORIZED,
           false,
           list,
         ),
       );
     }
 
-    sections.sort((a, b) => a.title.localeCompare(b.title, "uk"));
+    sections.sort((a, b) => compareUk(a.title, b.title));
 
     const attentionSection = makeSection(
       ATTENTION_SECTION_ID,
@@ -1376,20 +1366,15 @@ export function useCategoryOptions(): CategoryRef[] {
   return useMemo(() => {
     const map = new Map<string, CategoryRef>();
     for (const product of products.values()) {
-      const id = product.originalCategoryId ?? product.categoryId;
-      const title =
-        product.originalCategoryTitle ??
-        product.categoryTitle ??
-        "Без категорії";
+      const id = productCategoryId(product);
+      const title = productCategoryTitle(product) || UNCATEGORIZED;
       if (!map.has(id)) map.set(id, { id, title });
     }
     const dataset = datasets.find((item) => item.id === activeDatasetId);
     for (const category of dataset?.extraCategories ?? []) {
       map.set(category.id, category);
     }
-    return [...map.values()].sort((a, b) =>
-      a.title.localeCompare(b.title, "uk"),
-    );
+    return [...map.values()].sort((a, b) => compareUk(a.title, b.title));
   }, [activeDatasetId, datasets, products]);
 }
 
