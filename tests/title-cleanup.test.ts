@@ -252,9 +252,9 @@ test("низкая уверенность не мешает детерминир
   );
   assert.equal(
     result.title,
-    "Женское худи New Balance Trackside Fleece Full Zip 34 (WJ62P2UPOFG)",
+    "Женское худи New Balance Trackside Fleece Full Zip (WJ62P2UPOFG)",
   );
-  assert.deepEqual(result.removed, ["серое", "(XS)"]);
+  assert.deepEqual(result.removed, ["серое", "34", "(XS)"]);
 });
 
 test("неполная разметка не применяется, но цвет и размер из данных удаляются", () => {
@@ -266,9 +266,9 @@ test("неполная разметка не применяется, но цве
   const [result] = applyModelResults([base], [incomplete]);
   assert.equal(
     result.title,
-    "Женское худи New Balance Trackside Fleece Full Zip 34 (WJ62P2UPOFG)",
+    "Женское худи New Balance Trackside Fleece Full Zip (WJ62P2UPOFG)",
   );
-  assert.deepEqual(result.removed, ["серое", "(XS)"]);
+  assert.deepEqual(result.removed, ["серое", "34", "(XS)"]);
 });
 
 test("номер модели перед размером не удаляется даже при ошибке модели", () => {
@@ -420,4 +420,78 @@ test("після LLM прибираються одиночні дужки", () =
     "Товар (HDSYR_839)",
   );
   assert.equal(normalizeTitleAfterLlm("Товар ()"), "Товар");
+});
+
+const merlini: CleanTitleInput = {
+  id: "merlini",
+  title:
+    "Теплий зимовий жіночий спортивний костюм на флисі фіолетовий Merlini Бордо 100001025 S/M HDSYR_1049",
+  brand: "Merlini",
+  article: "100001025_1",
+  size: "S,M",
+  color: "Фиолетовый",
+};
+
+test("слово-цвет остаётся моделью, если цвет товара уже есть в названии", () => {
+  const [result] = applyModelResults([merlini], []);
+  assert.ok(result.title.includes("Merlini Бордо 100001025"));
+  assert.ok(result.removed.includes("фіолетовий"));
+  assert.ok(!result.removed.includes("Бордо"));
+});
+
+test("слово-цвет остаётся, даже если LLM пометила его цветом", () => {
+  const [result] = applyModelResults(
+    [merlini],
+    [model(merlini, { 7: "color", 9: "color" })],
+  );
+  assert.ok(result.removed.includes("фіолетовий"));
+  assert.ok(!result.removed.includes("Бордо"));
+});
+
+test("второй цвет удаляется, если цвета товара в названии нет", () => {
+  const input: CleanTitleInput = {
+    id: "bordo-color",
+    title: "Брюки бордо 48",
+    size: "48",
+    color: "Фиолетовый",
+  };
+  const [result] = applyModelResults([input], [model(input, { 1: "color" })]);
+  assert.equal(result.title, "Брюки");
+});
+
+test("слово-цвет с меткой model остаётся, если не совпадает с цветом товара", () => {
+  const input: CleanTitleInput = {
+    id: "bordo",
+    title: "Костюм Merlini Бордо 100001025",
+    brand: "Merlini",
+    color: "Фиолетовый",
+  };
+  const [result] = applyModelResults([input], [model(input, { 2: "model" })]);
+  assert.equal(result.title, "Костюм Merlini Бордо 100001025");
+});
+
+test("число перед буквенным размером в скобках удаляется вместе с ним", () => {
+  const input: CleanTitleInput = {
+    id: "nb",
+    title: "Мужская черная куртка New Balance Premium 50 (L) (MJ62W88BBK)",
+    brand: "New Balance",
+    article: "MJ62W88BBK",
+    size: "L",
+    color: "Черный",
+  };
+  // Модель не пометила 50 как размер.
+  const [result] = applyModelResults([input], [model(input, { 1: "color" })]);
+  assert.equal(result.title, "Мужская куртка New Balance Premium (MJ62W88BBK)");
+});
+
+test("связка внутри составного цвета удаляется вместе с ним", () => {
+  const input: CleanTitleInput = {
+    id: "zara",
+    title: "Светр Zara 18702 Сірий з бежевим S (6674)",
+    brand: "Zara",
+    size: "S",
+    color: "Серый с бежевым",
+  };
+  const [result] = applyModelResults([input], []);
+  assert.equal(result.title, "Светр Zara 18702 (6674)");
 });

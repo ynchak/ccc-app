@@ -8,7 +8,9 @@
 import {
   colorIdsForWord,
   findColorIndexes,
+  hintColorWords,
   isColorModifier,
+  normalizeColorWord,
 } from "@/lib/grouping/color-lexicon";
 import {
   capitalizeTitle,
@@ -51,17 +53,20 @@ export interface CleanTitleResult {
   confidence: number;
 }
 
-export const CLEANUP_PROMPT_VERSION = "clean-color-size-height-v5";
+/**
+ * Версия очистки. Меняется и при правке промпта, и при правке кода
+ * применения разметки: кэш хранит готовое название, а не разметку.
+ * v6: слово-цвет как модель («Merlini Бордо»), «50 (L)», «сірий з бежевим».
+ */
+export const CLEANUP_PROMPT_VERSION = "clean-color-size-height-v6";
 
 /**
- * Старые версии промпта, кэш которых можно переиспользовать.
+ * Старые версии, кэш которых можно переиспользовать.
  *
- * Результат перед применением всё равно проходит детерминированную дочистку
- * цвета, поэтому старые записи безопасны и не требуют повторного запроса к LLM.
+ * Пусто: v4/v5 могли удалить слово-цвет из названия модели («Бордо»),
+ * а дочистка кэша вернуть его не может, поэтому они пересчитываются.
  */
-export const LEGACY_CLEANUP_PROMPT_VERSIONS = [
-  "clean-color-size-height-v4",
-];
+export const LEGACY_CLEANUP_PROMPT_VERSIONS: string[] = [];
 
 const REMOVABLE_LABELS = new Set<TitleLabel>(["color", "size", "height"]);
 
@@ -139,6 +144,11 @@ function sizeIsNumeric(size: string): boolean {
   return /^\d+(?:[.,]\d+)?$/.test(normalizeToken(size));
 }
 
+/** Буквенный размер в скобках: «(L)», «(XL)», «(2XL)». */
+function isBracketedLetterSize(token: string): boolean {
+  return /^\(\d?X{0,4}[SML]\)$/i.test(token);
+}
+
 /** Индекс последнего токена, точно совпадающего с размером из данных. */
 function findSizeAnchor(tokens: string[], size?: string): number | null {
   if (!size?.trim()) return null;
@@ -150,15 +160,60 @@ function findSizeAnchor(tokens: string[], size?: string): number | null {
   return null;
 }
 
+/** Совпадает ли слово с цветом из поля цвета товара. */
+function matchesColorHint(token: string, colorHint?: string): boolean {
+  const hintWords = hintColorWords(colorHint);
+  if (hintWords.length === 0) return false;
+  if (hintWords.includes(normalizeColorWord(token))) return true;
+  const hintIds = new Set(hintWords.flatMap((word) => colorIdsForWord(word)));
+  return colorIdsForWord(token).some((id) => hintIds.has(id));
+}
+
+const MODEL_LABELS = new Set(["model", "brand", "article"]);
+
+/** Связки внутри составного цвета: «сірий з бежевим». */
+const COLOR_CONNECTORS = new Set(
+  ["з", "із", "зі", "с", "со", "і", "й", "та", "и", "and", "with"],
+);
+
+/**
+ * Слово из словаря цветов, которое в этом названии, скорее всего, часть
+ * модели: «Бордо» в «Merlini Бордо 100001025 фіолетовий» при цвете
+ * «Фиолетовый». Работает только при заполненном поле цвета и только для
+ * слов, не совпадающих с ним:
+ * - цвет товара уже есть в названии другим словом — слово остаётся, даже
+ *   если LLM пометила его цветом (при сомнении оставляем);
+ * - иначе слово остаётся, если LLM пометила его моделью/брендом/артикулом.
+ */
+function colorWordIsModel(
+  index: number,
+  tokens: string[],
+  colorHint: string | undefined,
+  labels: readonly string[] | null,
+): boolean {
+  if (hintColorWords(colorHint).length === 0) return false;
+  if (colorIdsForWord(tokens[index]).length === 0) return false;
+  if (matchesColorHint(tokens[index], colorHint)) return false;
+  const hintInTitle = tokens.some(
+    (token, other) => other !== index && matchesColorHint(token, colorHint),
+  );
+  if (hintInTitle) return true;
+  const label = labels?.[index];
+  return Boolean(label && MODEL_LABELS.has(label));
+}
+
 /**
  * Индексы цвета и соседних модификаторов.
  *
  * Цвет определяется словарём, а не только разметкой модели. Бренд и артикул
- * остаются защищёнными: «Black» в бренде Black Label не удаляется.
+ * остаются защищёнными: «Black» в бренде Black Label не удаляется. Слово из
+ * словаря, которое по полю цвета и разметке выглядит частью модели, тоже
+ * остаётся (см. `colorWordIsModel`).
  */
 function collectColorIndexes(
   tokens: string[],
   input: Pick<CleanTitleInput, "brand" | "article" | "color">,
+  labels: readonly string[] | null = null,
 ): Set<number> {
   const detected = findColorIndexes(tokens, input.color);
   const indexes = new Set<number>();
@@ -171,6 +226,9 @@ function collectColorIndexes(
   };
 
   for (const index of detected) {
+    if (colorWordIsModel(index, tokens, input.color, labels)) {
+      continue;
+    }
     add(index);
 
     let left = index - 1;
@@ -183,6 +241,18 @@ function collectColorIndexes(
     while (right < tokens.length && isColorModifier(tokens[right])) {
       add(right);
       right++;
+    }
+  }
+
+  // «сірий з бежевим», «black and white»: связка между двумя цветами —
+  // часть составного цвета.
+  for (let index = 1; index < tokens.length - 1; index++) {
+    if (
+      COLOR_CONNECTORS.has(normalizeToken(tokens[index])) &&
+      indexes.has(index - 1) &&
+      indexes.has(index + 1)
+    ) {
+      indexes.add(index);
     }
   }
 
@@ -345,6 +415,12 @@ export function applyModelResults(
         const token = tokens[index];
         if (brandProtected(token, input.brand)) return;
         if (articleProtected(token, input.article)) return;
+        if (
+          rawLabel === "color" &&
+          colorWordIsModel(index, tokens, input.color, labels)
+        ) {
+          return;
+        }
         if (rawLabel === "color") colorIndexes.add(index);
 
         // Числа до найденного размера — это, скорее всего, номер модели.
@@ -365,13 +441,26 @@ export function applyModelResults(
 
     // Цвет удаляем детерминированно, как размер: модель может ошибиться и
     // посчитать «Black» частью названия модели рядом со словом Vintage.
-    for (const index of collectColorIndexes(tokens, input)) {
+    for (const index of collectColorIndexes(tokens, input, labels)) {
       colorIndexes.add(index);
       remove.add(index);
     }
 
     // Если в данных есть размер, удаляем его даже при неполной разметке модели.
-    if (sizeAnchor !== null) remove.add(sizeAnchor);
+    if (sizeAnchor !== null) {
+      remove.add(sizeAnchor);
+      // «50 (L)», «42 (XL)»: буквенный размер в скобках дублирует числовой
+      // перед ним. Число сразу перед таким размером — тоже размер.
+      const before = sizeAnchor - 1;
+      if (
+        before >= 0 &&
+        isBracketedLetterSize(tokens[sizeAnchor]) &&
+        isNumericToken(tokens[before]) &&
+        !articleProtected(tokens[before], input.article)
+      ) {
+        remove.add(before);
+      }
+    }
 
     // «см» — служебная единица размера. Если рядом удалили число,
     // убираем и её, чтобы не оставалось «327 см».
