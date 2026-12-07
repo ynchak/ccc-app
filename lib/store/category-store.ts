@@ -63,11 +63,31 @@ import type {
 
 const UNDO_LIMIT = 20;
 
+/**
+ * Запись истории отмены — только разница, а не снимок всего файла.
+ * Хранит прежние версии изменённых записей.
+ */
 interface CategoryUndoEntry {
   label: string;
   datasetId: number;
-  clusters: CategoryCluster[];
-  products?: Product[];
+  /** Прежние версии изменённых и удалённых кластеров: id → кластер. */
+  previousClusters: Map<number, CategoryCluster>;
+  /** Кластеры, созданные операцией: при отмене удаляются. */
+  addedClusterIds: number[];
+  /** Прежние версии изменённых товаров: id → товар. */
+  previousProducts: Map<number, Product>;
+}
+
+/** Прежние версии записей, которые изменились или исчезли в `after`. */
+function previousVersions<T>(
+  before: Map<number, T>,
+  after: Map<number, T>,
+): Map<number, T> {
+  const previous = new Map<number, T>();
+  for (const [id, item] of before) {
+    if (after.get(id) !== item) previous.set(id, item);
+  }
+  return previous;
 }
 
 /** Псевдокатегория для смешанных групп без решения. */
@@ -349,6 +369,10 @@ interface CategoryState {
 }
 
 export const useCategoryStore = create<CategoryState>((set, get) => {
+  /**
+   * Добавляет запись в историю отмены. Вызывается после `set()` с новым
+   * состоянием: разница считается между `before` и текущим состоянием.
+   */
   const recordUndo = (
     before: Map<number, CategoryCluster>,
     label: string,
@@ -356,17 +380,18 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   ) => {
     const state = get();
     if (state.activeDatasetId === null) return;
-    set({
-      undoStack: [
-        ...state.undoStack,
-        {
-          label,
-          datasetId: state.activeDatasetId,
-          clusters: [...before.values()],
-          products: beforeProducts ? [...beforeProducts.values()] : undefined,
-        },
-      ].slice(-UNDO_LIMIT),
-    });
+    const entry: CategoryUndoEntry = {
+      label,
+      datasetId: state.activeDatasetId,
+      previousClusters: previousVersions(before, state.clusters),
+      addedClusterIds: [...state.clusters.keys()].filter(
+        (id) => !before.has(id),
+      ),
+      previousProducts: beforeProducts
+        ? previousVersions(beforeProducts, state.products)
+        : new Map(),
+    };
+    set({ undoStack: [...state.undoStack, entry].slice(-UNDO_LIMIT) });
   };
 
   return {
@@ -1122,28 +1147,26 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     const entry = state.undoStack[state.undoStack.length - 1];
     if (!entry || entry.datasetId !== state.activeDatasetId) return false;
 
-    const restoredClusters = new Map(
-      entry.clusters.map((cluster) => [cluster.id, cluster]),
-    );
-    const addedClusterIds = [...state.clusters.keys()].filter(
-      (id) => !restoredClusters.has(id),
-    );
-
-    await putCategoryClusters([...restoredClusters.values()]);
-    await deleteCategoryClusters(addedClusterIds);
-
-    if (entry.products) {
-      const restoredProducts = new Map(
-        entry.products.map((product) => [product.id, product]),
-      );
-      await putProducts([...restoredProducts.values()]);
-      set({
-        products: restoredProducts,
-      });
+    const restoredClusters = new Map(state.clusters);
+    for (const [id, cluster] of entry.previousClusters) {
+      restoredClusters.set(id, cluster);
     }
+    for (const id of entry.addedClusterIds) restoredClusters.delete(id);
+
+    const restoredProducts = new Map(state.products);
+    for (const [id, product] of entry.previousProducts) {
+      restoredProducts.set(id, product);
+    }
+
+    // В IndexedDB переписываем только то, что затронула операция.
+    await putCategoryClusters([...entry.previousClusters.values()]);
+    await deleteCategoryClusters(entry.addedClusterIds);
+    await putProducts([...entry.previousProducts.values()]);
 
     set({
       clusters: restoredClusters,
+      products:
+        entry.previousProducts.size > 0 ? restoredProducts : state.products,
       datasets: withClusterCount(
         state.datasets,
         entry.datasetId,
