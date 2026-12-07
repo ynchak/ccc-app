@@ -25,13 +25,13 @@
 ## Этап 3 — дублирование
 
 - [ ] `DatasetSidebar` + хук `useInlineRename`: объединить `components/app-sidebar.tsx` и `CategorySidebar` из `category-app.tsx` (~200 строк копии).
-- [ ] `persistGroupedDataset(draft, products, groups)`: общий код из `app-store.importFile` и `category-store.transitionToGrouping` (numberByGroup, saveDataset, productIdByOrder, linkedGroups).
+- [x] `saveGroupedDataset` (`lib/grouping/persist.ts`) для импорта и перехода из Категорий. `saveDataset` связывает группы с товарами по `memberIndexes` в той же транзакции — без второй записи групп. Попутно: после импорта в список Группировки попадали файлы Категорий — исправлено (`loadGroupingDatasets`).
 - [x] `matchesGroupQuery` / `matchesProductQuery` в `lib/product.ts`: поиск в `filterVisibleGroups` и в category-app (третья копия ушла с мёртвым кодом).
 - [x] `isProductChanged` / `isCategoryChanged` в category-store: общий предикат для `isClusterChanged`, `changedProductsCount`, карточки и диалога группы.
-- [ ] `emptyCleanupResult(total, overrides)` вместо 7 литералов в `cleanTitlesWithLlm`.
-- [ ] `runPool(items, concurrency, fn)` в `lib/` — два ручных пула воркеров в `cleanTitlesWithLlm`.
-- [ ] `createGroupRecord(...)`: дубль объекта группы в `addGroup`+`groups.set` и maxOrder/maxNumber (`ensureOwnGroup`, `createGroupFromProducts`).
-- [ ] Общий хелпер «слить дубликаты в целевую группу» для `renameGroup` и `resetGroupTitle`.
+- [x] `emptyCleanupResult(total, overrides)` вместо 7 литералов в `cleanTitlesWithLlm`.
+- [x] `runPool` / `chunkArray` в `lib/pool.ts` вместо двух ручных пулов (с тестами).
+- [x] `addNewGroup` в app-store вместо дублей объекта группы и maxOrder/maxNumber (`ensureOwnGroup`, `createGroupFromProducts`).
+- [x] `absorbDuplicates` для `renameGroup` и `resetGroupTitle` (добавлен тест на сброс названия).
 - [ ] Общий API-клиент для `lib/llm/client.ts` и `lib/jev/client.ts`.
 - [ ] `lib/openrouter.ts`: `authorized()`, fetch с таймаутом, маппинг ошибок из двух роутов `app/api/clean-titles` и `app/api/group-matches`. (Тернарник статуса уже упрощён на этапе 1.)
 - [x] Мелкие утилиты (`lib/compare.ts`, `lib/product.ts`, `lib/set.ts`, `lib/store/safe-storage.ts`): `sortProductIds` (в обоих сторах), `toggleInSet` (6 мест), SSR-safe localStorage (app-store + category-view-store), сортировка кластеров по `order` (5 раз), `productCategoryId(p)` вместо `originalCategoryId ?? categoryId` (12), константа `UNCATEGORIZED = "Без категорії"` (11), `compareUk` (22 `localeCompare(…, "uk")`).
@@ -46,4 +46,6 @@
 - [ ] `useCategorySections` / `useCategoryCounters`: один раз считать `Map<clusterId, stats>` вместо многократных `clusterCategories`/`isClusterChanged`.
 - [ ] Кэш LLM: пакетное чтение `getLlmCache` в одной транзакции вместо последовательных await.
 - [ ] `ensureOwnGroup` в цикле — O(n²) и `Math.max(...arr)`; считать max один раз и инкрементировать.
+- [ ] Импорт в Категории: кластеры пишутся отдельной транзакцией после `saveDataset` — при сбое между ними файл останется без кластеров. Писать в одной транзакции.
+- [ ] Нумерация групп: в комментарии к `lib/grouping/numbering.ts` сказано, что номера удалённых групп не переиспользуются, но новый номер = max среди *текущих* групп. Если удалить группу с максимальным номером, её номер достанется следующей новой. Хранить счётчик номеров в датасете (или решить, что это допустимо).
 - [ ] `proxy.ts`: сообщения на русском, остальной UI на украинском — привести к одному языку.

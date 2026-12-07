@@ -18,7 +18,6 @@ import {
   loadProducts,
   putCategoryClusters,
   renameDataset as dbRenameDataset,
-  putGroups,
   putProducts,
   saveCategory,
   saveDataset,
@@ -33,13 +32,14 @@ import {
 import { datasetNameFromProducts } from "@/lib/dataset-name";
 import { stripTableFileExtension } from "@/lib/file-name";
 import { defaultGroupTitle } from "@/lib/grouping/cluster";
+import { saveGroupedDataset } from "@/lib/grouping/persist";
 import {
   DEFAULT_CARD_WIDTH,
   isCardWidth,
   normalizeCardWidth,
   type CardWidth,
 } from "@/lib/card-size";
-import { compareByCategoryAndTitle, compareUk } from "@/lib/compare";
+import { compareUk } from "@/lib/compare";
 import {
   productCategoryId,
   productCategoryTitle,
@@ -415,13 +415,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         flow: "categories",
       };
 
-      const saved = await saveDataset(draft, parsed.products, []);
-      const productIdByOrder = new Map(
-        parsed.products.map((product, index) => [
-          product.order,
-          saved.productIds[index],
-        ]),
-      );
+      const saved = await saveDataset(draft, parsed.products);
 
       const definitions: NewCategoryCluster[] = parsed.clusters.map(
         (cluster) => ({
@@ -430,7 +424,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
           titleUk: cluster.titleUk,
           order: cluster.order,
           productIds: cluster.memberIndexes
-            .map((index) => productIdByOrder.get(parsed.products[index].order))
+            .map((index) => saved.products[index]?.id)
             .filter((id): id is number => id !== undefined),
           targetCategoryId: null,
           targetCategoryTitle: null,
@@ -448,11 +442,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
           datasetId: saved.datasetId,
         }),
       );
-      const products: Product[] = parsed.products.map((product, index) => ({
-        ...product,
-        id: saved.productIds[index],
-        datasetId: saved.datasetId,
-      }));
+      const products = saved.products;
       const datasets = (await loadDatasets()).filter(isCategoryDataset);
 
       set({
@@ -1158,7 +1148,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       const { groups, autoMergedCount } = groupProducts(products);
       if (groups.length === 0) return null;
 
-      // saveDataset создаёт новые записи товаров и сам проставляет им id.
+      // Товары сохраняются новыми записями: id и datasetId проставит
+      // хранилище. memberIndexes групп указывают на позиции в этом массиве.
       const productsForSave = products.map((product) => {
         const { id, datasetId, ...rest } = product;
         void id;
@@ -1166,63 +1157,22 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         return rest;
       });
 
-      const numberByGroup = new Map(
-        [...groups]
-          .sort(compareByCategoryAndTitle)
-          .map((group, index) => [group, index + 1]),
-      );
-
-      const draft: Omit<Dataset, "id"> = {
-        name: `${stripTableFileExtension(dataset.name)} · групи.csv`,
-        importedAt: Date.now(),
-        rowCount: products.length,
-        groupCount: groups.length,
-        autoMergedCount,
-        columnMap: dataset.columnMap,
-        header: dataset.header,
-        stage: "grouping",
-        flow: "categories",
-        sourceDatasetId: dataset.id,
-      };
-
-      const saved = await saveDataset(
-        draft,
+      const saved = await saveGroupedDataset(
+        {
+          name: `${stripTableFileExtension(dataset.name)} · групи.csv`,
+          importedAt: Date.now(),
+          rowCount: products.length,
+          groupCount: groups.length,
+          autoMergedCount,
+          columnMap: dataset.columnMap,
+          header: dataset.header,
+          stage: "grouping",
+          flow: "categories",
+          sourceDatasetId: dataset.id,
+        },
         productsForSave,
-        groups.map((group, index) => ({
-          number: numberByGroup.get(group) ?? index + 1,
-          title: group.title,
-          titleRaw: group.titleRaw,
-          titleKey: group.titleKey,
-          titleSource: "derived" as const,
-          categoryId: group.categoryId,
-          categoryTitle: group.categoryTitle,
-          productIds: [],
-          order: index,
-        })),
+        groups,
       );
-
-      const productIdByOrder = new Map(
-        productsForSave.map((product, index) => [
-          product.order,
-          saved.productIds[index],
-        ]),
-      );
-      const linkedGroups = groups.map((group, index) => ({
-        id: saved.groupIds[index],
-        datasetId: saved.datasetId,
-        number: numberByGroup.get(group) ?? index + 1,
-        title: group.title,
-        titleRaw: group.titleRaw,
-        titleKey: group.titleKey,
-        titleSource: "derived" as const,
-        categoryId: group.categoryId,
-        categoryTitle: group.categoryTitle,
-        productIds: group.memberIndexes
-          .map((memberIndex) => productIdByOrder.get(products[memberIndex].order))
-          .filter((id): id is number => id !== undefined),
-        order: index,
-      }));
-      await putGroups(linkedGroups);
       await setSetting(GROUPING_ACTIVE_DATASET_KEY, saved.datasetId);
 
       return saved.datasetId;

@@ -773,3 +773,46 @@ test("findGroupIndexByNumber: точное совпадение и ближай�
   assert.equal(findGroupIndexByNumber(groups, 8), 2);
   assert.equal(findGroupIndexByNumber([], 3), -1);
 });
+
+test("store: сброс названия возвращает исходное и поглощает автоматический дубль", async () => {
+  const { useAppStore } = await import("@/lib/store/app-store");
+  const { normalizeTitle } = await import("@/lib/grouping/cluster");
+  await useAppStore.getState().importFile("reset.csv", SYNTHETIC_CSV);
+  let state = useAppStore.getState();
+
+  const byCategory = new Map<string, Group[]>();
+  for (const group of state.groups.values()) {
+    byCategory.set(group.categoryId, [
+      ...(byCategory.get(group.categoryId) ?? []),
+      group,
+    ]);
+  }
+  const pair = [...byCategory.values()].find((list) => list.length >= 2);
+  assert.ok(pair);
+  const [a, b] = pair;
+  const restoredTitle = a.title;
+  const total = productsInGroups(state.groups.values());
+
+  // Переименовываем A вручную, а B делаем автоматическим дублем исходного
+  // названия A.
+  assert.ok(await state.renameGroup(a.id, "Ручна назва"));
+  const groups = new Map(useAppStore.getState().groups);
+  groups.set(b.id, {
+    ...b,
+    title: restoredTitle,
+    titleKey: normalizeTitle(restoredTitle),
+    titleSource: "derived",
+  });
+  useAppStore.setState({ groups });
+
+  assert.ok(await useAppStore.getState().resetGroupTitle(a.id));
+  state = useAppStore.getState();
+  const resetGroup = state.groups.get(a.id);
+  assert.equal(resetGroup?.title, restoredTitle);
+  assert.equal(resetGroup?.titleSource, "derived");
+  assert.equal(state.groups.has(b.id), false, "дубль поглощён");
+  for (const id of b.productIds) {
+    assert.ok(resetGroup?.productIds.includes(id));
+  }
+  assert.equal(productsInGroups(state.groups.values()), total);
+});

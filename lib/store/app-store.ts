@@ -18,7 +18,6 @@ import {
   putGroups,
   putProducts,
   renameDataset as dbRenameDataset,
-  saveDataset,
   setSetting,
   updateDatasetAiCost,
   updateDatasetCleanupRuns,
@@ -26,6 +25,7 @@ import {
   writeGroupsDiff,
 } from "@/lib/db/idb";
 import { datasetNameFromProducts } from "@/lib/dataset-name";
+import { saveGroupedDataset } from "@/lib/grouping/persist";
 import {
   defaultGroupTitle,
   normalizeTitle,
@@ -52,6 +52,7 @@ import {
 import { applySuggestedColors } from "@/lib/llm/color-suggestions";
 import { usageCost } from "@/lib/ai-cost";
 import { MAX_AI_CLEANUP_RUNS } from "@/lib/ai-limits";
+import { chunkArray, runPool } from "@/lib/pool";
 import { retryTransient } from "@/lib/retry";
 import {
   JevNotConfiguredError,
@@ -89,7 +90,7 @@ import {
 import { toggleInSet } from "@/lib/set";
 import { GROUPING_ACTIVE_DATASET_KEY } from "@/lib/settings-keys";
 import { safeLocalStorage } from "@/lib/store/safe-storage";
-import type { Dataset, Group, Product } from "@/lib/types";
+import type { Dataset, Group, NewGroup, Product } from "@/lib/types";
 
 /** Сортировка групп. */
 export type SortBy = "order" | "title" | "count" | "category";
@@ -170,6 +171,28 @@ export interface CleanupRunResult {
   jevPairs?: number;
   /** На сколько пар Jev вернул ответ. */
   jevAnswered?: number;
+}
+
+/** Результат очистки, в котором ничего не сделано. */
+function emptyCleanupResult(
+  total: number,
+  overrides: Partial<CleanupRunResult> = {},
+): CleanupRunResult {
+  return {
+    total,
+    cleaned: 0,
+    merged: 0,
+    modelMerged: 0,
+    codeMerged: 0,
+    colorsSuggested: 0,
+    costUsd: 0,
+    suggestions: [],
+    failed: 0,
+    jevSkipped: false,
+    jevFailed: false,
+    skipped: false,
+    ...overrides,
+  };
 }
 
 /** Запись истории для undo. Хранит дифф вместо полного снимка всех групп. */
@@ -278,6 +301,16 @@ interface AppState {
 }
 
 const UNDO_LIMIT = 20;
+
+/**
+ * Файлы режима Группировка. Файлы этапа Категорий живут в отдельном
+ * разделе и не должны появляться в этом списке.
+ */
+async function loadGroupingDatasets(): Promise<Dataset[]> {
+  return (await loadDatasets()).filter(
+    (dataset) => dataset.stage !== "categories",
+  );
+}
 
 /** Собирает индекс товар → группа. */
 function buildProductToGroup(groups: Group[]): Map<number, number> {
@@ -446,6 +479,33 @@ function dropEmptiedGroups(
   }
 }
 
+/**
+ * Переносит товары групп-дубликатов в целевую группу и удаляет дубликаты.
+ * Группы, опустевшие из-за переноса, тоже удаляются.
+ */
+function absorbDuplicates(
+  groups: Map<number, Group>,
+  targetId: number,
+  duplicates: Group[],
+  products: Map<number, Product>,
+  before: Map<number, Group>,
+): void {
+  const movedIds = new Set(duplicates.flatMap((group) => group.productIds));
+  removeFromOtherGroups(groups, movedIds, targetId);
+  const target = groups.get(targetId);
+  if (target) {
+    groups.set(targetId, {
+      ...target,
+      productIds: sortProductIds(
+        [...target.productIds, ...movedIds],
+        products,
+      ),
+    });
+  }
+  for (const duplicate of duplicates) groups.delete(duplicate.id);
+  dropEmptiedGroups(groups, before, targetId);
+}
+
 const CLEANUP_BATCH_SIZE = 10;
 // 8 потоков: на 85 группах ~13.4 с вместо ~18.2 с при 6, на 400 группах
 // без 429. Больше 8 не даёт выигрыша, 20 групп в батче — только +max_tokens.
@@ -455,15 +515,6 @@ const JEV_CONCURRENCY = 3;
 /** Повторный проход по парам, на которые Jev не ответил. */
 const JEV_RETRY_BATCH_SIZE = 5;
 const JEV_RETRY_CONCURRENCY = 2;
-
-/** Делит массив на батчи. */
-function chunkArray<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
-}
 
 /** Строит профили групп и пары для Jev. */
 function buildJevPairs(
@@ -694,6 +745,37 @@ export const useAppStore = create<AppState>()(
   };
 
   /**
+   * Создаёт новую группу в IndexedDB и добавляет её в `groups`. Номер и
+   * порядок — следующие после максимальных среди текущих групп.
+   */
+  const addNewGroup = async (
+    groups: Map<number, Group>,
+    fields: Pick<
+      Group,
+      "title" | "titleRaw" | "categoryId" | "categoryTitle" | "productIds"
+    >,
+  ): Promise<number> => {
+    let maxOrder = 0;
+    let maxNumber = 0;
+    for (const group of groups.values()) {
+      if (group.order > maxOrder) maxOrder = group.order;
+      if ((group.number || 0) > maxNumber) maxNumber = group.number || 0;
+    }
+    const draft: NewGroup = {
+      ...fields,
+      datasetId: get().activeDatasetId ?? 0,
+      number: maxNumber + 1,
+      titleKey: normalizeTitle(fields.title),
+      titleSource: "derived",
+      manual: true,
+      order: maxOrder + 1,
+    };
+    const id = await addGroup(draft);
+    groups.set(id, { ...draft, id });
+    return id;
+  };
+
+  /**
    * Возвращает группу товара в его собственную группу или в существующую
    * группу с тем же названием. Используется при отделении товара и удалении
    * группы.
@@ -702,7 +784,8 @@ export const useAppStore = create<AppState>()(
     groups: Map<number, Group>,
     product: Product,
     keepGroupId: number,
-  ): Promise<void> => {    const title = defaultGroupTitle(product);
+  ): Promise<void> => {
+    const title = defaultGroupTitle(product);
     const titleKey = normalizeTitle(title);
 
     const existing = [...groups.values()].find(
@@ -725,37 +808,12 @@ export const useAppStore = create<AppState>()(
         });
       }
     } else {
-      const maxOrder = Math.max(0, ...[...groups.values()].map((g) => g.order));
-      const maxNumber = Math.max(
-        0,
-        ...[...groups.values()].map((g) => g.number || 0),
-      );
-      const groupId = await addGroup({
-        datasetId: get().activeDatasetId ?? 0,
-        number: maxNumber + 1,
+      await addNewGroup(groups, {
         title,
         titleRaw: product.goodsTitle,
-        titleKey,
-        titleSource: "derived",
-        manual: true,
         categoryId: product.categoryId,
         categoryTitle: product.categoryTitle,
         productIds: [product.id],
-        order: maxOrder + 1,
-      });
-      groups.set(groupId, {
-        id: groupId,
-        datasetId: get().activeDatasetId ?? 0,
-        number: maxNumber + 1,
-        title,
-        titleRaw: product.goodsTitle,
-        titleKey,
-        titleSource: "derived",
-        manual: true,
-        categoryId: product.categoryId,
-        categoryTitle: product.categoryTitle,
-        productIds: [product.id],
-        order: maxOrder + 1,
       });
     }
   };
@@ -788,9 +846,7 @@ export const useAppStore = create<AppState>()(
     async init() {
       // Файлы этапа категорий живут в отдельном разделе и не должны
       // появляться в списке группировки.
-      const datasets = (await loadDatasets()).filter(
-        (dataset) => dataset.stage !== "categories",
-      );
+      const datasets = await loadGroupingDatasets();
       set({ datasets });
 
       if (datasets.length === 0) return;
@@ -821,20 +877,11 @@ export const useAppStore = create<AppState>()(
           set({ isLoading: true });
         }
 
-        // Номера групп задаются один раз при импорте — в порядке текущей
-        // сортировки (категория, затем название). Дальше они не меняются.
-        const numberByGroup = new Map(
-          [...merged]
-            .sort(compareByCategoryAndTitle)
-            .map((group, index) => [group, index + 1]),
-        );
-
         onStage?.("saving");
         const importedAt = Date.now();
-        const datasetName = datasetNameFromProducts(parsed, importedAt);
-        const datasetId = await saveDataset(
+        const saved = await saveGroupedDataset(
           {
-            name: datasetName,
+            name: datasetNameFromProducts(parsed, importedAt),
             importedAt,
             rowCount: parsed.length,
             groupCount: merged.length,
@@ -842,55 +889,20 @@ export const useAppStore = create<AppState>()(
             columnMap,
             header,
           },
-          parsed.map((product) => ({ ...product })),
-          merged.map((group, index) => ({
-            number: numberByGroup.get(group) ?? index + 1,
-            title: group.title,
-            titleRaw: group.titleRaw,
-            titleKey: group.titleKey,
-            titleSource: "derived" as const,
-            categoryId: group.categoryId,
-            categoryTitle: group.categoryTitle,
-            productIds: [],
-            order: index,
-          })),
+          parsed,
+          merged,
         );
+        const datasetId = saved.datasetId;
+        const storedProducts = saved.products;
+        const storedGroups = saved.groups;
 
-        // Связываем товары с группами по порядку добавления.
-        const productIdByOrder = new Map(
-          datasetId.productIds.map((id, index) => [parsed[index].order, id]),
-        );
-
-        const linkedGroups: Group[] = merged.map((group, index) => ({
-          id: datasetId.groupIds[index],
-          datasetId: datasetId.datasetId,
-          number: numberByGroup.get(group) ?? index + 1,
-          title: group.title,
-          titleRaw: group.titleRaw,
-          titleKey: group.titleKey,
-          titleSource: "derived",
-          categoryId: group.categoryId,
-          categoryTitle: group.categoryTitle,
-          // memberIndexes уже отсортированы в порядке исходного файла.
-          productIds: group.memberIndexes
-            .map((memberIndex) => productIdByOrder.get(parsed[memberIndex].order))
-            .filter((id): id is number => id !== undefined),
-          order: index,
-        }));
-
-        await putGroups(linkedGroups);
-
-        const [storedProducts, storedGroups] = await Promise.all([
-          loadProducts(datasetId.datasetId),
-          loadGroups(datasetId.datasetId),
-        ]);
-        const datasets = await loadDatasets();
+        const datasets = await loadGroupingDatasets();
         const groupsMap = new Map(storedGroups.map((g) => [g.id, g]));
         const filters: DatasetFilters = { ...DEFAULT_FILTERS };
 
         set({
           datasets,
-          activeDatasetId: datasetId.datasetId,
+          activeDatasetId: datasetId,
           products: new Map(storedProducts.map((p) => [p.id, p])),
           groups: groupsMap,
           orderedGroupIds: orderGroupIds(groupsMap, filters.sortBy),
@@ -905,7 +917,7 @@ export const useAppStore = create<AppState>()(
           restoreGroupRequest: null,
           filtersByDataset: {
             ...get().filtersByDataset,
-            [String(datasetId.datasetId)]: filters,
+            [String(datasetId)]: filters,
           },
           selectedGroupIds: new Set(),
           selectedProductIds: new Set(),
@@ -913,9 +925,9 @@ export const useAppStore = create<AppState>()(
           undoStack: [],
           lastSavedAt: Date.now(),
         });
-        await setSetting(GROUPING_ACTIVE_DATASET_KEY, datasetId.datasetId);
+        await setSetting(GROUPING_ACTIVE_DATASET_KEY, datasetId);
 
-        return { datasetId: datasetId.datasetId, autoMergedCount };
+        return { datasetId, autoMergedCount };
       } finally {
         set({ isLoading: false });
       }
@@ -1231,49 +1243,27 @@ export const useAppStore = create<AppState>()(
           (candidate.titleKey || normalizeTitle(candidate.title)) === titleKey,
       );
 
-      if (duplicates.length === 0) {
-        if (group.title === title) return true;
-        const next = new Map(state.groups);
-        next.set(groupId, {
-          ...group,
-          title,
-          titleKey,
-          titleSource: "manual",
-          manual: true,
-        });
-        await commit(state.groups, next, "Групу перейменовано");
-        return true;
-      }
+      if (duplicates.length === 0 && group.title === title) return true;
 
-      // Название совпало — объединяем дубли в переименованную группу.
       const next = new Map(state.groups);
-      const movedIds = new Set(
-        duplicates.flatMap((candidate) => candidate.productIds),
-      );
-      removeFromOtherGroups(next, movedIds, groupId);
-
-      const target = next.get(groupId) ?? group;
       next.set(groupId, {
-        ...target,
+        ...group,
         title,
         titleKey,
         titleSource: "manual",
         manual: true,
-        productIds: sortProductIds(
-          [...target.productIds, ...movedIds],
-          state.products,
-        ),
       });
-
-      for (const duplicate of duplicates) next.delete(duplicate.id);
-      dropEmptiedGroups(next, state.groups, groupId);
+      // Название совпало с другими группами — объединяем их в эту.
+      absorbDuplicates(next, groupId, duplicates, state.products, state.groups);
 
       await commit(
         state.groups,
         next,
-        duplicates.length === 1
-          ? "Групи об’єднано"
-          : "Кілька груп об’єднано",
+        duplicates.length === 0
+          ? "Групу перейменовано"
+          : duplicates.length === 1
+            ? "Групи об’єднано"
+            : "Кілька груп об’єднано",
       );
       return true;
     },
@@ -1397,44 +1387,12 @@ export const useAppStore = create<AppState>()(
 
       const baseTitle = title?.trim() || defaultGroupTitle(products[0]);
       const groupTitle = uniqueGroupTitle(next, categoryId, baseTitle);
-      const titleKey = normalizeTitle(groupTitle);
-
-      const maxOrder = Math.max(
-        0,
-        ...[...next.values()].map((group) => group.order),
-      );
-      const maxNumber = Math.max(
-        0,
-        ...[...next.values()].map((group) => group.number || 0),
-      );
-
-      const groupId = await addGroup({
-        datasetId: state.activeDatasetId ?? 0,
-        number: maxNumber + 1,
+      const groupId = await addNewGroup(next, {
         title: groupTitle,
         titleRaw: products[0].goodsTitle,
-        titleKey,
-        titleSource: "derived",
-        manual: true,
-        categoryId,
-        categoryTitle: products[0].categoryTitle,
-        productIds: [],
-        order: maxOrder + 1,
-      });
-
-      next.set(groupId, {
-        id: groupId,
-        datasetId: state.activeDatasetId ?? 0,
-        number: maxNumber + 1,
-        title: groupTitle,
-        titleRaw: products[0].goodsTitle,
-        titleKey,
-        titleSource: "derived",
-        manual: true,
         categoryId,
         categoryTitle: products[0].categoryTitle,
         productIds: sortProductIds(uniqueIds, state.products),
-        order: maxOrder + 1,
       });
 
       await commit(state.groups, next, "Створено нову групу");
@@ -1537,20 +1495,7 @@ export const useAppStore = create<AppState>()(
       );
       const total = candidates.length;
       if (total === 0) {
-        return {
-          total: 0,
-          cleaned: 0,
-          merged: 0,
-          modelMerged: 0,
-          codeMerged: 0,
-          colorsSuggested: 0,
-          costUsd: 0,
-          suggestions: [],
-          failed: 0,
-          jevSkipped: false,
-          jevFailed: false,
-          skipped: false,
-        };
+        return emptyCleanupResult(0);
       }
 
       if (options?.countRun) {
@@ -1575,39 +1520,19 @@ export const useAppStore = create<AppState>()(
           status = await fetchCleanupStatus();
         } catch (error) {
           if (error instanceof LlmNotConfiguredError) {
-            return {
-              total,
-              cleaned: 0,
-              merged: 0,
-              modelMerged: 0,
-              codeMerged: 0,
-              colorsSuggested: 0,
-              costUsd: 0,
-              suggestions: [],
-              failed: 0,
+            return emptyCleanupResult(total, {
               jevSkipped: true,
-              jevFailed: false,
               skipped: true,
-            };
+            });
           }
           throw error;
         }
 
         if (!status.configured) {
-          return {
-            total,
-            cleaned: 0,
-            merged: 0,
-            modelMerged: 0,
-            codeMerged: 0,
-            colorsSuggested: 0,
-            costUsd: 0,
-            suggestions: [],
-            failed: 0,
+          return emptyCleanupResult(total, {
             jevSkipped: true,
-            jevFailed: false,
             skipped: true,
-          };
+          });
         }
 
         if (options?.countRun && datasetId !== null) {
@@ -1702,15 +1627,13 @@ export const useAppStore = create<AppState>()(
         onProgress?.(processed, total);
         let failed = 0;
 
-        const batches = chunkArray(uncached, CLEANUP_BATCH_SIZE);
-        let batchIndex = 0;
-        // Общий флаг: если LLM не настроена, останавливаем все воркеры,
+        // Общий флаг: если LLM не настроена, останавливаем все потоки,
         // а не только тот, который получил ошибку.
         let llmNotConfigured = false;
-        const runBatch = async () => {
-          while (!llmNotConfigured && batchIndex < batches.length) {
-            const batch = batches[batchIndex];
-            batchIndex++;
+        await runPool(
+          chunkArray(uncached, CLEANUP_BATCH_SIZE),
+          CLEANUP_CONCURRENCY,
+          async (batch) => {
             try {
               const data = await retryTransient(
                 () => cleanTitlesBatch(batch),
@@ -1747,47 +1670,22 @@ export const useAppStore = create<AppState>()(
 
             processed += batch.length;
             onProgress?.(Math.min(processed, total), total);
-          }
-        };
-
-        const workers = Array.from(
-          { length: Math.min(CLEANUP_CONCURRENCY, batches.length) },
-          () => runBatch(),
+          },
+          () => llmNotConfigured,
         );
-        await Promise.all(workers);
         if (llmNotConfigured) {
-          return {
-            total,
-            cleaned: 0,
-            merged: 0,
-            modelMerged: 0,
-            codeMerged: 0,
-            colorsSuggested: 0,
-            costUsd: 0,
-            suggestions: [],
-            failed: 0,
+          return emptyCleanupResult(total, {
             jevSkipped: true,
-            jevFailed: false,
             skipped: true,
-          };
+          });
         }
 
         // Пока шли запросы, пользователь мог переключить или удалить файл.
         if (get().activeDatasetId !== datasetId) {
-          return {
-            total,
-            cleaned: 0,
-            merged: 0,
-            modelMerged: 0,
-            codeMerged: 0,
-            colorsSuggested: 0,
+          return emptyCleanupResult(total, {
             costUsd,
-            suggestions: [],
             failed: total,
-            jevSkipped: false,
-            jevFailed: false,
-            skipped: false,
-          };
+          });
         }
 
         let products = state.products;
@@ -1914,15 +1812,12 @@ export const useAppStore = create<AppState>()(
                 batchSize: number,
                 concurrency: number,
               ) => {
-                const batches = chunkArray(pairs, batchSize);
-                let batchIndex = 0;
-
-                const runBatch = async () => {
-                  // jevSkipped общий для всех воркеров: если Jev не
-                  // настроен, останавливаются все, а не только один.
-                  while (!jevSkipped && batchIndex < batches.length) {
-                    const batch = batches[batchIndex];
-                    batchIndex++;
+                // jevSkipped общий для всех потоков: если Jev не настроен,
+                // останавливаются все, а не только один.
+                await runPool(
+                  chunkArray(pairs, batchSize),
+                  concurrency,
+                  async (batch) => {
                     try {
                       const data = await retryTransient(
                         () => matchPairsBatch(batch),
@@ -1948,37 +1843,23 @@ export const useAppStore = create<AppState>()(
                         throw error;
                       }
                     }
-                  }
-                };
-
-                await Promise.all(
-                  Array.from(
-                    { length: Math.min(concurrency, batches.length) },
-                    () => runBatch(),
-                  ),
+                  },
+                  () => jevSkipped,
                 );
               };
 
               await runBatches(jevPairs, JEV_BATCH_SIZE, JEV_CONCURRENCY);
 
               if (get().activeDatasetId !== datasetId) {
-                return {
-                  total,
-                  cleaned: 0,
-                  merged: 0,
-                  modelMerged: 0,
-                  codeMerged: 0,
-                  colorsSuggested: 0,
+                return emptyCleanupResult(total, {
                   costUsd,
-                  suggestions: [],
                   failed: total,
                   jevSkipped,
                   jevFailed,
-                  skipped: false,
                   jevCandidates: jevCandidateCount,
                   jevPairs: jevPairCount,
                   jevAnswered,
-                };
+                });
               }
 
               const missingPairs = jevPairs.filter(
@@ -1992,23 +1873,15 @@ export const useAppStore = create<AppState>()(
                 );
 
                 if (get().activeDatasetId !== datasetId) {
-                  return {
-                    total,
-                    cleaned: 0,
-                    merged: 0,
-                    modelMerged: 0,
-                    codeMerged: 0,
-                    colorsSuggested: 0,
+                  return emptyCleanupResult(total, {
                     costUsd,
-                    suggestions: [],
                     failed: total,
                     jevSkipped,
                     jevFailed,
-                    skipped: false,
                     jevCandidates: jevCandidateCount,
                     jevPairs: jevPairCount,
                     jevAnswered,
-                  };
+                  });
                 }
               }
 
@@ -2083,10 +1956,10 @@ export const useAppStore = create<AppState>()(
           failed,
           jevSkipped,
           jevFailed,
-          skipped: false,
           jevCandidates: jevCandidateCount,
           jevPairs: jevPairCount,
           jevAnswered,
+          skipped: false,
         };
       } finally {
         if (costUsd > 0 && datasetId !== null) {
@@ -2134,26 +2007,7 @@ export const useAppStore = create<AppState>()(
           candidate.titleKey === titleKey &&
           candidate.titleSource !== "manual",
       );
-      if (duplicates.length > 0) {
-        const removedIds = new Set(
-          duplicates.flatMap((duplicate) => duplicate.productIds),
-        );
-        removeFromOtherGroups(next, removedIds, groupId);
-        const target = next.get(groupId) ?? group;
-        next.set(groupId, {
-          ...target,
-          title,
-          titleKey,
-          titleSource: "derived",
-          manual: true,
-          productIds: sortProductIds(
-            [...target.productIds, ...removedIds],
-            state.products,
-          ),
-        });
-        for (const duplicate of duplicates) next.delete(duplicate.id);
-        dropEmptiedGroups(next, state.groups, groupId);
-      }
+      absorbDuplicates(next, groupId, duplicates, state.products, state.groups);
 
       await commit(state.groups, next, "Назву групи відновлено");
       return true;

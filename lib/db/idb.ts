@@ -120,17 +120,25 @@ function getDb(): Promise<IDBPDatabase<AppDB>> {
   return dbPromise;
 }
 
-/** Результат сохранения датасета. */
+/**
+ * Группа для сохранения вместе с датасетом. Вместо `productIds` —
+ * индексы товаров в переданном массиве: настоящие id товаров появятся
+ * только при записи.
+ */
+export type GroupDraft = Omit<NewGroupForDataset, "productIds"> & {
+  memberIndexes: number[];
+};
+
+/** Результат сохранения датасета: записи уже с id. */
 export interface SavedDataset {
   datasetId: number;
-  /** id товаров в порядке их добавления. */
-  productIds: number[];
-  /** id групп в порядке их добавления. */
-  groupIds: number[];
+  products: Product[];
+  groups: Group[];
 }
 
 /**
- * Сохраняет датасет с товарами и группами одной транзакцией.
+ * Сохраняет датасет с товарами и группами одной транзакцией: либо всё,
+ * либо ничего. Группы сразу связываются с товарами по `memberIndexes`.
  *
  * Ключи генерируются хранилищем, поэтому `id` в передаваемых объектах
  * отсутствует — иначе все записи получили бы один и тот же ключ.
@@ -138,7 +146,7 @@ export interface SavedDataset {
 export async function saveDataset(
   dataset: Omit<Dataset, "id">,
   products: NewProduct[],
-  groups: NewGroupForDataset[],
+  groups: GroupDraft[] = [],
 ): Promise<SavedDataset> {
   const db = await getDb();
   const tx = db.transaction(["datasets", "products", "groups"], "readwrite");
@@ -149,26 +157,35 @@ export async function saveDataset(
 
   const datasetId = (await datasetStore.add(dataset as Dataset)) as number;
 
-  // Все запросы товаров и групп отправляем сразу, не дожидаясь каждого:
-  // так импорт больших файлов проходит заметно быстрее.
-  const productRequests = products.map((product) =>
-    productStore.add({ ...product, datasetId } as Product),
-  );
-  const groupRequests = groups.map((group) =>
-    groupStore.add({ ...group, datasetId } as Group),
-  );
+  // Все запросы отправляем сразу, не дожидаясь каждого: так импорт больших
+  // файлов проходит заметно быстрее.
+  const savedProducts: Product[] = products.map((product) => ({
+    ...product,
+    datasetId,
+  })) as Product[];
+  const productIds = (await Promise.all(
+    savedProducts.map((product) => productStore.add(product)),
+  )) as number[];
+  savedProducts.forEach((product, index) => {
+    product.id = productIds[index];
+  });
 
-  const [productIds, groupIds] = await Promise.all([
-    Promise.all(productRequests),
-    Promise.all(groupRequests),
-  ]);
+  const savedGroups: Group[] = groups.map(({ memberIndexes, ...group }) => ({
+    ...group,
+    datasetId,
+    productIds: memberIndexes
+      .map((index) => productIds[index])
+      .filter((id): id is number => id !== undefined),
+  })) as Group[];
+  const groupIds = (await Promise.all(
+    savedGroups.map((group) => groupStore.add(group)),
+  )) as number[];
+  savedGroups.forEach((group, index) => {
+    group.id = groupIds[index];
+  });
 
   await tx.done;
-  return {
-    datasetId,
-    productIds: productIds as number[],
-    groupIds: groupIds as number[],
-  };
+  return { datasetId, products: savedProducts, groups: savedGroups };
 }
 
 /** Читает все товары датасета. */
