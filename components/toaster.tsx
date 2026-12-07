@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   AlertCircleIcon,
@@ -19,7 +20,8 @@ export function Toaster() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2">
+    // Над нижней панелью, если она есть: её высоту задаёт useBottomBarOffset.
+    <div className="fixed right-4 bottom-[calc(var(--bottom-bar-height,0px)+1rem)] z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2">
       {toasts.map((toast) => (
         <div
           key={toast.id}
@@ -60,4 +62,28 @@ export function Toaster() {
       ))}
     </div>
   );
+}
+
+/**
+ * Сообщает уведомлениям высоту закреплённой снизу панели, чтобы они
+ * поднимались над ней и не закрывали её кнопки. Возвращает ref-колбэк
+ * панели: пока она на экране, высота отслеживается, после — сбрасывается.
+ */
+export function useBottomBarOffset() {
+  return useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    const root = document.documentElement;
+    const update = () =>
+      root.style.setProperty(
+        "--bottom-bar-height",
+        `${element.getBoundingClientRect().height}px`,
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--bottom-bar-height");
+    };
+  }, []);
 }

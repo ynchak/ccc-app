@@ -20,7 +20,7 @@ import { CategoryImportDialog } from "@/components/categories/category-import-di
 import { CategoryPicker } from "@/components/categories/category-picker";
 import { CategorySidebar } from "@/components/categories/category-sidebar";
 import { AppHeader } from "@/components/app-header";
-import { Toaster } from "@/components/toaster";
+import { Toaster, useBottomBarOffset } from "@/components/toaster";
 import { GroupPagination } from "@/components/groups/group-pagination";
 import {
   AlertDialog,
@@ -161,6 +161,7 @@ export function CategoryApp() {
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [bulkRenameOpen, setBulkRenameOpen] = useState(false);
   const [bulkColorOpen, setBulkColorOpen] = useState(false);
+  const selectionBarRef = useBottomBarOffset();
   const [transitionOpen, setTransitionOpen] = useState(false);
   const [clearUserCategoriesOpen, setClearUserCategoriesOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -743,7 +744,13 @@ export function CategoryApp() {
       </div>
 
       {selectedClusterIds.size > 0 ? (
-        <div className="fixed right-0 bottom-0 left-0 z-20 border-t bg-background/95 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur supports-backdrop-filter:bg-background/80 lg:left-72">
+        <div
+          ref={selectionBarRef}
+          className={`fixed right-0 bottom-0 left-0 z-20 border-t bg-background/95 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur supports-backdrop-filter:bg-background/80 ${
+            // Свёрнутый сайдбар на lg скрыт целиком — отступ под него не нужен.
+            sidebarCollapsed ? "" : "lg:left-72"
+          }`}
+        >
           <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1 text-sm">
               <span className="font-medium">
