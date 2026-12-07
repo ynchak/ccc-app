@@ -1,6 +1,41 @@
 import { articleBase } from "@/lib/jev/candidates";
 import type { CategoryCluster, Product } from "@/lib/types";
 import { compareUk } from "@/lib/compare";
+import {
+  productCategoryId,
+  productCategoryTitle,
+  UNCATEGORIZED,
+} from "@/lib/product";
+
+/** Подпись для группы, товары которой лежат в разных категориях. */
+export const MIXED_CATEGORIES_LABEL = "Різні категорії";
+
+/**
+ * Категория, в которой группа сейчас показана: выбранная целевая, иначе
+ * общая исходная категория товаров, иначе — «Різні категорії».
+ */
+export function clusterCategoryLabel(
+  cluster: CategoryCluster,
+  products: Map<number, Product>,
+): string {
+  if (cluster.targetCategoryId) {
+    return cluster.targetCategoryTitle || cluster.targetCategoryId;
+  }
+  let id: string | null = null;
+  let title = "";
+  for (const productId of cluster.productIds) {
+    const product = products.get(productId);
+    if (!product) continue;
+    const categoryId = productCategoryId(product);
+    if (id === null) {
+      id = categoryId;
+      title = productCategoryTitle(product);
+    } else if (id !== categoryId) {
+      return MIXED_CATEGORIES_LABEL;
+    }
+  }
+  return title || UNCATEGORIZED;
+}
 
 /** Признак, по которому кластеры считаются возможной одной моделью. */
 export type ModelLinkKind = "article" | "mdg" | "title";
@@ -95,6 +130,16 @@ export function buildModelLinks(
     }
   }
 
+  const categoryLabels = new Map<number, string>();
+  const categoryLabel = (cluster: CategoryCluster) => {
+    let label = categoryLabels.get(cluster.id);
+    if (label === undefined) {
+      label = clusterCategoryLabel(cluster, products);
+      categoryLabels.set(cluster.id, label);
+    }
+    return label;
+  };
+
   const links = new Map<number, ModelLink[]>();
   for (const [key, keyClusters] of clustersByKey) {
     if (keyClusters.length < 2 || keyClusters.length > 10) continue;
@@ -117,7 +162,7 @@ export function buildModelLinks(
           kind,
           key: key.slice(key.indexOf(":") + 1),
           title: other.title,
-          categoryTitle: otherFirst?.categoryTitle ?? "",
+          categoryTitle: categoryLabel(other),
           productCount: other.productIds.length,
           productId: otherFirst?.id ?? null,
           productIds: other.productIds,

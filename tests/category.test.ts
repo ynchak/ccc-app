@@ -284,6 +284,47 @@ test("общий артикул показывает кластеры как в�
   assert.equal(links.get(2)?.[0]?.clusterId, 1);
 });
 
+test("связи моделей: подпись категории — целевая категория группы", () => {
+  const products = new Map<number, Product>([
+    [1, product({ id: 1, order: 0, goodsArticle: "ABC-123", goodsTitle: "Модель" })],
+    [2, product({ id: 2, order: 1, goodsArticle: "ABC-123", goodsTitle: "Модель" })],
+    [
+      3,
+      product({
+        id: 3,
+        order: 2,
+        goodsArticle: "ABC-123",
+        categoryId: "cat-b",
+        categoryTitle: "Категория B",
+        originalCategoryId: "cat-b",
+        originalCategoryTitle: "Категория B",
+      }),
+    ],
+  ]);
+  const base = [
+    cluster({ id: 1, productIds: [1] }),
+    cluster({
+      id: 2,
+      productIds: [2],
+      targetCategoryId: "cat-c",
+      targetCategoryTitle: "Категория C",
+    }),
+    cluster({ id: 3, productIds: [3] }),
+  ];
+  const byId = (clusterId: number) =>
+    buildModelLinks(base, products)
+      .get(1)
+      ?.find((link) => link.clusterId === clusterId)?.categoryTitle;
+  assert.equal(byId(2), "Категория C");
+  assert.equal(byId(3), "Категория B");
+
+  const mixed = [base[0], cluster({ id: 4, productIds: [2, 3] })];
+  assert.equal(
+    buildModelLinks(mixed, products).get(1)?.[0]?.categoryTitle,
+    "Різні категорії",
+  );
+});
+
 test("статистика кластера кэшируется и пересчитывается при замене данных", () => {
   const products = new Map([
     [1, product({ id: 1, order: 0 })],

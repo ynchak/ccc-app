@@ -833,11 +833,16 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         const re = new RegExp(findText);
         // Замінюємо всі входження, додаючи прапорець g якщо його немає
         const flags = re.flags.includes('g') ? re.flags : 'g' + re.flags;
-        regex = new RegExp(findText, flags);
+        regex = new RegExp(re.source, flags);
       } catch {
         return 0;
       }
     }
+
+    const replace = (value: string): string =>
+      regex
+        ? value.replace(regex, replaceText)
+        : value.split(findText).join(replaceText);
 
     for (const clusterId of ids) {
       const cluster = nextClusters.get(clusterId);
@@ -849,29 +854,26 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         const product = nextProducts.get(productId);
         if (!product) continue;
 
-        let nextTitle = product.goodsTitle;
-        let nextTitleUk = product.goodsTitleUk;
+        const nextTitle =
+          titleRu && product.goodsTitle
+            ? replace(product.goodsTitle)
+            : product.goodsTitle;
+        const nextTitleUk =
+          titleUk && product.goodsTitleUk
+            ? replace(product.goodsTitleUk)
+            : product.goodsTitleUk;
 
-        if (titleRu && nextTitle) {
-          nextTitle = useRegex && regex
-            ? nextTitle.replace(regex, replaceText)
-            : nextTitle.split(findText).join(replaceText);
+        if (
+          nextTitle === product.goodsTitle &&
+          nextTitleUk === product.goodsTitleUk
+        ) {
+          continue;
         }
-        if (titleUk && nextTitleUk) {
-          nextTitleUk = useRegex && regex
-            ? nextTitleUk.replace(regex, replaceText)
-            : nextTitleUk.split(findText).join(replaceText);
-        }
-
-        const titleChanged = nextTitle !== product.goodsTitle;
-        const titleUkChanged = nextTitleUk !== product.goodsTitleUk;
-
-        if (!titleChanged && !titleUkChanged) continue;
 
         const updated: Product = {
           ...product,
-          goodsTitle: titleChanged ? nextTitle : product.goodsTitle,
-          goodsTitleUk: titleUkChanged ? nextTitleUk : product.goodsTitleUk,
+          goodsTitle: nextTitle,
+          goodsTitleUk: nextTitleUk,
         };
         nextProducts.set(productId, updated);
         updatedProducts.push(updated);
@@ -879,19 +881,18 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         clusterChanged = true;
       }
 
-      // Перерахувати назву кластера на основі першого товару (як і при створенні кластерів).
+      // Название группы меняется той же заменой, что и названия товаров:
+      // так ручное название группы не теряется, а UA-название не отстаёт.
       if (clusterChanged) {
-        const firstProductId = cluster.productIds[0];
-        const firstProduct = nextProducts.get(firstProductId);
-        if (firstProduct) {
-          const newTitle = defaultGroupTitle(firstProduct);
-          const updatedCluster: CategoryCluster = {
-            ...nextClusters.get(clusterId)!,
-            title: newTitle,
-            manual: true,
-          };
-          nextClusters.set(clusterId, updatedCluster);
-        }
+        nextClusters.set(clusterId, {
+          ...cluster,
+          title: titleRu ? replace(cluster.title) : cluster.title,
+          titleUk:
+            titleUk && cluster.titleUk
+              ? replace(cluster.titleUk)
+              : cluster.titleUk,
+          manual: true,
+        });
       }
     }
 
@@ -1371,10 +1372,8 @@ export function useCategorySections(): CategorySection[] {
   }, [clusters, products, categories]);
 }
 
-/** Все категории файла: из товаров и добавленные вручную. */
+/** Все категории, которые есть у товаров файла. */
 export function useCategoryOptions(): CategoryRef[] {
-  const activeDatasetId = useCategoryStore((s) => s.activeDatasetId);
-  const datasets = useCategoryStore((s) => s.datasets);
   const products = useCategoryStore((s) => s.products);
 
   return useMemo(() => {
@@ -1384,12 +1383,8 @@ export function useCategoryOptions(): CategoryRef[] {
       const title = productCategoryTitle(product) || UNCATEGORIZED;
       if (!map.has(id)) map.set(id, { id, title });
     }
-    const dataset = datasets.find((item) => item.id === activeDatasetId);
-    for (const category of dataset?.extraCategories ?? []) {
-      map.set(category.id, category);
-    }
     return [...map.values()].sort((a, b) => compareUk(a.title, b.title));
-  }, [activeDatasetId, datasets, products]);
+  }, [products]);
 }
 
 /**

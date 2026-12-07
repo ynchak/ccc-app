@@ -128,8 +128,6 @@ export interface Dataset {
   sourceDatasetId?: number;
   /** Количество кластеров на этапе категорий. */
   clusterCount?: number;
-  /** Категории, добавленные вручную поверх категорий из файла. */
-  extraCategories?: CategoryRef[];
 }
 
 /** Кластер товаров на этапе разнесения по категориям. */
