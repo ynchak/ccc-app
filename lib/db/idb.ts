@@ -129,16 +129,23 @@ export type GroupDraft = Omit<NewGroupForDataset, "productIds"> & {
   memberIndexes: number[];
 };
 
+/** Кластер этапа Категорий для сохранения вместе с датасетом. */
+export type ClusterDraft = Omit<NewCategoryCluster, "productIds"> & {
+  memberIndexes: number[];
+};
+
 /** Результат сохранения датасета: записи уже с id. */
 export interface SavedDataset {
   datasetId: number;
   products: Product[];
   groups: Group[];
+  clusters: CategoryCluster[];
 }
 
 /**
- * Сохраняет датасет с товарами и группами одной транзакцией: либо всё,
- * либо ничего. Группы сразу связываются с товарами по `memberIndexes`.
+ * Сохраняет датасет с товарами, группами и кластерами одной транзакцией:
+ * либо всё, либо ничего. Группы и кластеры сразу связываются с товарами
+ * по `memberIndexes`.
  *
  * Ключи генерируются хранилищем, поэтому `id` в передаваемых объектах
  * отсутствует — иначе все записи получили бы один и тот же ключ.
@@ -147,13 +154,18 @@ export async function saveDataset(
   dataset: Omit<Dataset, "id">,
   products: NewProduct[],
   groups: GroupDraft[] = [],
+  clusters: ClusterDraft[] = [],
 ): Promise<SavedDataset> {
   const db = await getDb();
-  const tx = db.transaction(["datasets", "products", "groups"], "readwrite");
+  const tx = db.transaction(
+    ["datasets", "products", "groups", "categoryClusters"],
+    "readwrite",
+  );
 
   const datasetStore = tx.objectStore("datasets");
   const productStore = tx.objectStore("products");
   const groupStore = tx.objectStore("groups");
+  const clusterStore = tx.objectStore("categoryClusters");
 
   const datasetId = (await datasetStore.add(dataset as Dataset)) as number;
 
@@ -170,22 +182,42 @@ export async function saveDataset(
     product.id = productIds[index];
   });
 
+  const linkProducts = (memberIndexes: number[]) =>
+    memberIndexes
+      .map((index) => productIds[index])
+      .filter((id): id is number => id !== undefined);
+
   const savedGroups: Group[] = groups.map(({ memberIndexes, ...group }) => ({
     ...group,
     datasetId,
-    productIds: memberIndexes
-      .map((index) => productIds[index])
-      .filter((id): id is number => id !== undefined),
+    productIds: linkProducts(memberIndexes),
   })) as Group[];
-  const groupIds = (await Promise.all(
-    savedGroups.map((group) => groupStore.add(group)),
-  )) as number[];
+  const savedClusters: CategoryCluster[] = clusters.map(
+    ({ memberIndexes, ...cluster }) => ({
+      ...cluster,
+      datasetId,
+      productIds: linkProducts(memberIndexes),
+    }),
+  ) as CategoryCluster[];
+
+  const [groupIds, clusterIds] = (await Promise.all([
+    Promise.all(savedGroups.map((group) => groupStore.add(group))),
+    Promise.all(savedClusters.map((cluster) => clusterStore.add(cluster))),
+  ])) as [number[], number[]];
   savedGroups.forEach((group, index) => {
     group.id = groupIds[index];
   });
+  savedClusters.forEach((cluster, index) => {
+    cluster.id = clusterIds[index];
+  });
 
   await tx.done;
-  return { datasetId, products: savedProducts, groups: savedGroups };
+  return {
+    datasetId,
+    products: savedProducts,
+    groups: savedGroups,
+    clusters: savedClusters,
+  };
 }
 
 /** Читает все товары датасета. */
@@ -429,18 +461,30 @@ export async function getSetting<T>(key: string): Promise<T | null> {
   return (record?.value as T) ?? null;
 }
 
-/** Читает закэшированный результат очистки названия. */
-export async function getLlmCache(
-  key: string,
-): Promise<AppDB["llmCache"]["value"] | undefined> {
+
+/** Запись кэша очистки названия. */
+export type LlmCacheEntry = AppDB["llmCache"]["value"];
+
+/**
+ * Читает несколько записей кэша одной транзакцией. Результат — в том же
+ * порядке, что и ключи; отсутствующие записи — `undefined`.
+ */
+export async function getLlmCacheMany(
+  keys: string[],
+): Promise<(LlmCacheEntry | undefined)[]> {
+  if (keys.length === 0) return [];
   const db = await getDb();
-  return db.get("llmCache", key);
+  const tx = db.transaction("llmCache", "readonly");
+  const entries = await Promise.all(keys.map((key) => tx.store.get(key)));
+  await tx.done;
+  return entries;
 }
 
-/** Сохраняет результат очистки названия в кэш. */
-export async function putLlmCache(
-  entry: AppDB["llmCache"]["value"],
-): Promise<void> {
+/** Сохраняет несколько записей кэша одной транзакцией. */
+export async function putLlmCacheMany(entries: LlmCacheEntry[]): Promise<void> {
+  if (entries.length === 0) return;
   const db = await getDb();
-  await db.put("llmCache", entry);
+  const tx = db.transaction("llmCache", "readwrite");
+  await Promise.all(entries.map((entry) => tx.store.put(entry)));
+  await tx.done;
 }

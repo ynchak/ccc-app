@@ -68,7 +68,7 @@ export const ProductCard = memo(function ProductCard({
   onSelectionChange?: () => void;
   onOpenGroup?: () => void;
   groupCount?: number;
-  groupCategories?: { id: string; title: string; count: number }[];
+  groupCategories?: readonly { id: string; title: string; count: number }[];
   groupMixed?: boolean;
   groupLinkedCount?: number;
   groupTransferred?: boolean;

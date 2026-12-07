@@ -4,7 +4,10 @@ import { test } from "node:test";
 import { buildModelLinks } from "@/lib/category/links";
 import {
   ATTENTION_SECTION_ID,
+  changedProductsCount,
+  clusterCategories,
   effectiveCategoryId,
+  isClusterChanged,
 } from "@/lib/store/category-store";
 import { buildChangeExportRows } from "@/lib/export/change-rows";
 import { clusterByPhotos } from "@/lib/grouping/cluster";
@@ -279,4 +282,28 @@ test("общий артикул показывает кластеры как в�
   assert.equal(links.get(1)?.[0]?.clusterId, 2);
   assert.equal(links.get(1)?.[0]?.kind, "article");
   assert.equal(links.get(2)?.[0]?.clusterId, 1);
+});
+
+test("статистика кластера кэшируется и пересчитывается при замене данных", () => {
+  const products = new Map([
+    [1, product({ id: 1, order: 0 })],
+    [2, product({ id: 2, order: 1, categoryId: "cat-b", originalCategoryId: "cat-b", originalCategoryTitle: "Категория B" })],
+  ]);
+  const base = cluster({ id: 1, productIds: [1, 2] });
+
+  const categories = clusterCategories(base, products);
+  assert.equal(categories.length, 2);
+  assert.equal(clusterCategories(base, products), categories, "тот же объект из кэша");
+  assert.equal(isClusterChanged(base, products), false);
+
+  // Новый объект кластера с целевой категорией — пересчёт.
+  const targeted = { ...base, targetCategoryId: "cat-b", targetCategoryTitle: "Категория B" };
+  assert.equal(isClusterChanged(targeted, products), true);
+  assert.equal(changedProductsCount([targeted], products), 1);
+
+  // Новая Map товаров с изменённым названием — пересчёт для старого кластера.
+  const renamed = new Map(products);
+  renamed.set(1, { ...products.get(1)!, goodsTitle: "Нова назва", originalGoodsTitle: "Товар 1" });
+  assert.equal(isClusterChanged(base, renamed), true);
+  assert.equal(isClusterChanged(base, products), false, "старые данные не затронуты");
 });

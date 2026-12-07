@@ -84,22 +84,80 @@ export function effectiveCategoryId(
   return categories[0]?.id ?? "";
 }
 
-/** Категории, которые сейчас есть у товаров кластера. */
-export function clusterCategories(
+/** Категория товаров кластера и сколько товаров в ней. */
+export interface ClusterCategoryCount {
+  id: string;
+  title: string;
+  count: number;
+}
+
+/** Производные данные кластера, которые нужны экрану и счётчикам. */
+interface ClusterStats {
+  categories: ClusterCategoryCount[];
+  /** Сколько товаров изменят категорию или название. */
+  changedProducts: number;
+}
+
+/**
+ * Кэш статистики: Map товаров → кластер → статистика. Кластеры и Map
+ * товаров при любом изменении заменяются новыми объектами, поэтому кэш по
+ * ссылкам сбрасывается сам, а WeakMap не держит старые версии в памяти.
+ * Так хуки секций, счётчиков и карточек не пересчитывают одно и то же.
+ */
+const statsCache = new WeakMap<
+  Map<number, Product>,
+  WeakMap<CategoryCluster, ClusterStats>
+>();
+
+function clusterStats(
   cluster: CategoryCluster,
   products: Map<number, Product>,
-): { id: string; title: string; count: number }[] {
-  const counts = new Map<string, { id: string; title: string; count: number }>();
+): ClusterStats {
+  let byCluster = statsCache.get(products);
+  if (!byCluster) {
+    byCluster = new WeakMap();
+    statsCache.set(products, byCluster);
+  }
+  const cached = byCluster.get(cluster);
+  if (cached) return cached;
+
+  const counts = new Map<string, ClusterCategoryCount>();
+  let changedProducts = 0;
   for (const productId of cluster.productIds) {
     const product = products.get(productId);
     if (!product) continue;
     const id = productCategoryId(product);
-    const title = productCategoryTitle(product) || UNCATEGORIZED;
     const existing = counts.get(id);
     if (existing) existing.count++;
-    else counts.set(id, { id, title, count: 1 });
+    else {
+      counts.set(id, {
+        id,
+        title: productCategoryTitle(product) || UNCATEGORIZED,
+        count: 1,
+      });
+    }
+    if (isProductChanged(cluster, product)) changedProducts++;
   }
-  return [...counts.values()].sort((a, b) => compareUk(a.title, b.title));
+
+  const stats: ClusterStats = {
+    categories: [...counts.values()].sort((a, b) =>
+      compareUk(a.title, b.title),
+    ),
+    changedProducts,
+  };
+  byCluster.set(cluster, stats);
+  return stats;
+}
+
+/**
+ * Категории, которые сейчас есть у товаров кластера. Результат кэшируется —
+ * не изменяйте возвращённый массив.
+ */
+export function clusterCategories(
+  cluster: CategoryCluster,
+  products: Map<number, Product>,
+): readonly ClusterCategoryCount[] {
+  return clusterStats(cluster, products).categories;
 }
 
 /** Категория, которая уйдёт в экспорт для товара. */
@@ -151,10 +209,7 @@ export function isClusterChanged(
   cluster: CategoryCluster,
   products: Map<number, Product>,
 ): boolean {
-  return cluster.productIds.some((productId) => {
-    const product = products.get(productId);
-    return product !== undefined && isProductChanged(cluster, product);
-  });
+  return clusterStats(cluster, products).changedProducts > 0;
 }
 
 /** Сколько товаров кластера изменят категорию или название. */
@@ -164,10 +219,7 @@ export function changedProductsCount(
 ): number {
   let count = 0;
   for (const cluster of clusters) {
-    for (const productId of cluster.productIds) {
-      const product = products.get(productId);
-      if (product && isProductChanged(cluster, product)) count++;
-    }
+    count += clusterStats(cluster, products).changedProducts;
   }
   return count;
 }
@@ -415,33 +467,22 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         flow: "categories",
       };
 
-      const saved = await saveDataset(draft, parsed.products);
-
-      const definitions: NewCategoryCluster[] = parsed.clusters.map(
-        (cluster) => ({
+      // Датасет, товары и кластеры — одной транзакцией.
+      const saved = await saveDataset(
+        draft,
+        parsed.products,
+        [],
+        parsed.clusters.map((cluster) => ({
           number: cluster.number,
           title: cluster.title,
           titleUk: cluster.titleUk,
           order: cluster.order,
-          productIds: cluster.memberIndexes
-            .map((index) => saved.products[index]?.id)
-            .filter((id): id is number => id !== undefined),
+          memberIndexes: cluster.memberIndexes,
           targetCategoryId: null,
           targetCategoryTitle: null,
-        }),
+        })),
       );
-      const clusterIds = await addCategoryClusters(
-        saved.datasetId,
-        definitions,
-      );
-
-      const clusters: CategoryCluster[] = definitions.map(
-        (cluster, index) => ({
-          ...cluster,
-          id: clusterIds[index],
-          datasetId: saved.datasetId,
-        }),
-      );
+      const clusters = saved.clusters;
       const products = saved.products;
       const datasets = (await loadDatasets()).filter(isCategoryDataset);
 

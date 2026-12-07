@@ -816,3 +816,58 @@ test("store: сброс названия возвращает исходное �
   }
   assert.equal(productsInGroups(state.groups.values()), total);
 });
+
+test("store: повторная очистка тех же названий берётся из кэша без запросов к LLM", async () => {
+  const { useAppStore } = await import("@/lib/store/app-store");
+
+  let postedItems = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "/api/group-matches") return new Response(null, { status: 503 });
+    if ((init?.method ?? "GET") === "GET") {
+      return Response.json({
+        configured: true,
+        model: "cache-model",
+        promptVersion: "cache-version",
+      });
+    }
+    const body = JSON.parse(String(init?.body)) as {
+      items: Array<{ id: string; title: string }>;
+    };
+    postedItems += body.items.length;
+    return Response.json({
+      results: body.items.map((item) => ({
+        id: item.id,
+        title: `${item.title} очищено`,
+        originalTitle: item.title,
+        removed: [],
+        confidence: 1,
+      })),
+      model: "cache-model",
+      promptVersion: "cache-version",
+      usage: { cost: 0 },
+    });
+  }) as typeof fetch;
+
+  try {
+    await useAppStore.getState().importFile("cache-1.csv", SYNTHETIC_CSV);
+    const first = await useAppStore.getState().cleanTitlesWithLlm();
+    assert.ok(first.cleaned > 0);
+    const firstPosted = postedItems;
+    assert.ok(firstPosted > 0);
+
+    // Тот же файл ещё раз: те же названия → всё из кэша.
+    await useAppStore.getState().importFile("cache-2.csv", SYNTHETIC_CSV);
+    const second = await useAppStore.getState().cleanTitlesWithLlm();
+    assert.equal(postedItems, firstPosted, "второй запуск не ходит в LLM");
+    assert.equal(second.cleaned, first.cleaned);
+    assert.ok(
+      [...useAppStore.getState().groups.values()].some((group) =>
+        group.title.endsWith("очищено"),
+      ),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

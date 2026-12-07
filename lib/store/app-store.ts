@@ -13,8 +13,9 @@ import {
   loadDatasets,
   loadGroups,
   loadProducts,
-  getLlmCache,
-  putLlmCache,
+  getLlmCacheMany,
+  putLlmCacheMany,
+  type LlmCacheEntry,
   putGroups,
   putProducts,
   renameDataset as dbRenameDataset,
@@ -1572,13 +1573,23 @@ export const useAppStore = create<AppState>()(
           ...LEGACY_CLEANUP_PROMPT_VERSIONS,
         ];
 
-        for (const input of inputs) {
-          let cached: Awaited<ReturnType<typeof getLlmCache>> | undefined;
-          let cachedVersion: string | null = null;
-          for (const version of promptVersions) {
-            cached = await getLlmCache(
+        // Весь кэш читаем одной транзакцией: по ключу на каждую пару
+        // «название × версия промпта». Берём самую свежую найденную версию.
+        const cachedEntries = await getLlmCacheMany(
+          inputs.flatMap((input) =>
+            promptVersions.map((version) =>
               cleanupCacheKey(input, status.model, version),
-            );
+            ),
+          ),
+        );
+        const cacheUpdates: LlmCacheEntry[] = [];
+
+        for (const [inputIndex, input] of inputs.entries()) {
+          let cached: LlmCacheEntry | undefined;
+          let cachedVersion: string | null = null;
+          for (const [versionIndex, version] of promptVersions.entries()) {
+            cached =
+              cachedEntries[inputIndex * promptVersions.length + versionIndex];
             if (cached) {
               cachedVersion = version;
               break;
@@ -1611,7 +1622,7 @@ export const useAppStore = create<AppState>()(
             cachedVersion !== status.promptVersion ||
             finalized.title !== cached.cleanedTitle
           ) {
-            await putLlmCache({
+            cacheUpdates.push({
               ...cached,
               key: cleanupCacheKey(input, status.model, status.promptVersion),
               cleanedTitle: finalized.title,
@@ -1622,6 +1633,8 @@ export const useAppStore = create<AppState>()(
             });
           }
         }
+
+        await putLlmCacheMany(cacheUpdates);
 
         let processed = results.size;
         onProgress?.(processed, total);
@@ -1642,11 +1655,12 @@ export const useAppStore = create<AppState>()(
                   (error.status === 429 || error.status >= 500),
               );
               costUsd += usageCost(data.usage);
+              const entries: LlmCacheEntry[] = [];
               for (const result of data.results) {
                 results.set(result.id, result);
                 const input = batch.find((item) => item.id === result.id);
                 if (!input) continue;
-                await putLlmCache({
+                entries.push({
                   key: cleanupCacheKey(input, status.model, status.promptVersion),
                   cleanedTitle: result.title,
                   removed: result.removed,
@@ -1657,6 +1671,7 @@ export const useAppStore = create<AppState>()(
                   createdAt: Date.now(),
                 });
               }
+              await putLlmCacheMany(entries);
             } catch (error) {
               if (error instanceof LlmNotConfiguredError) {
                 llmNotConfigured = true;

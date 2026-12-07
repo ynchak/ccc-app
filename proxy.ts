@@ -20,12 +20,12 @@ export async function proxy(request: NextRequest) {
   if (!isAuthConfigured()) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { error: "Авторизация не настроена на сервере" },
+        { error: "Авторизацію не налаштовано на сервері" },
         { status: 503 },
       );
     }
     if (pathname === "/login") return NextResponse.next();
-    return new NextResponse("Авторизация не настроена на сервере", {
+    return new NextResponse("Авторизацію не налаштовано на сервері", {
       status: 503,
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
@@ -47,7 +47,7 @@ export async function proxy(request: NextRequest) {
   if (authenticated) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "Требуется авторизация" }, { status: 401 });
+    return NextResponse.json({ error: "Потрібна авторизація" }, { status: 401 });
   }
 
   const loginUrl = new URL("/login", request.url);
