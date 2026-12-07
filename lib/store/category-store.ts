@@ -306,9 +306,10 @@ interface CategoryState {
     replaceText: string,
     options?: { titleRu?: boolean; titleUk?: boolean; useRegex?: boolean },
   ) => Promise<number>;
-  updateClusterColor: (
+  /** Меняет цвет у отдельных наборов товаров кластера (по цветовым блокам). */
+  updateClusterColors: (
     clusterId: number,
-    color: string | null,
+    updates: { productIds: number[]; color: string | null }[],
   ) => Promise<boolean>;
   moveClustersToCategory: (
     clusterIds: number[],
@@ -679,29 +680,35 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   /**
-   * Изменяет цвет товаров кластера. Обновляет поле color у всех товаров
-   * кластера. Заголовок кластера не меняется.
+   * Изменяет цвет товаров кластера по блокам: каждому набору товаров —
+   * свой цвет. Товары не из этого кластера игнорируются. Заголовок кластера
+   * не меняется. Все изменения — одна запись в истории отмены.
    */
-  async updateClusterColor(clusterId: number, color: string | null) {
+  async updateClusterColors(clusterId, updates) {
     const state = get();
     const cluster = state.clusters.get(clusterId);
     if (!cluster) return false;
 
     const beforeClusters = state.clusters;
     const beforeProducts = state.products;
+    const members = new Set(cluster.productIds);
 
     const nextProducts = new Map(state.products);
     const updatedProducts: Product[] = [];
-    for (const productId of cluster.productIds) {
-      const product = nextProducts.get(productId);
-      if (!product) continue;
-      const updated: Product = {
-        ...product,
-        color: color,
-        colorSource: undefined,
-      };
-      nextProducts.set(productId, updated);
-      updatedProducts.push(updated);
+    for (const { productIds, color } of updates) {
+      for (const productId of productIds) {
+        if (!members.has(productId)) continue;
+        const product = nextProducts.get(productId);
+        if (!product) continue;
+        if ((product.color ?? null) === color) continue;
+        const updated: Product = {
+          ...product,
+          color,
+          colorSource: undefined,
+        };
+        nextProducts.set(productId, updated);
+        updatedProducts.push(updated);
+      }
     }
 
     if (updatedProducts.length === 0) return false;
@@ -713,7 +720,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       lastSavedAt: Date.now(),
     });
 
-    recordUndo(beforeClusters, "Змінено кольор товарів групи", beforeProducts);
+    recordUndo(beforeClusters, "Змінено колір товарів групи", beforeProducts);
     return true;
   },
 

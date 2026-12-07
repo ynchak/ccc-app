@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
@@ -26,7 +26,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cardGridStyle, type CardWidth } from "@/lib/card-size";
@@ -251,7 +250,9 @@ export function CategoryGroupDialog({
   const [draftColorByBlock, setDraftColorByBlock] = useState<Map<string, string>>(new Map());
   const [isRenaming, setIsRenaming] = useState(false);
   const renameCluster = useCategoryStore((state) => state.renameClusterProducts);
-  const updateClusterColorAction = useCategoryStore.getState().updateClusterColor;
+  const updateClusterColors = useCategoryStore(
+    (state) => state.updateClusterColors,
+  );
   const colorBlocks = useMemo(() => splitProductsByColor(members), [members]);
   const showColorBlocks = colorBlocks.length > 1;
 
@@ -331,21 +332,32 @@ export function CategoryGroupDialog({
   const handleChangeBlockColor = (blockKey: string, value: string) => {
     setDraftColorByBlock((current) => {
       const next = new Map(current);
-      next.set(blockKey, value.trim());
+      // Пробелы обрезаются при сохранении: иначе нельзя ввести цвет из
+      // нескольких слов — пробел пропадал бы сразу после нажатия.
+      next.set(blockKey, value);
       return next;
     });
   };
 
-  const handleSaveColor = useCallback(async () => {
+  const handleSaveColor = async () => {
     if (!cluster) return;
 
-    const updates: Array<{ blockKey: string; color: string | null }> = [];
-    for (const [blockKey, color] of draftColorByBlock) {
-      updates.push({ blockKey, color: color || null });
+    // Меняем только блоки, у которых цвет действительно изменился, и только
+    // товары этого блока. Пустое значение очищает цвет.
+    const updates: { productIds: number[]; color: string | null }[] = [];
+    for (const block of colorBlocks) {
+      const draft = draftColorByBlock.get(block.key || "no-color");
+      if (draft === undefined) continue;
+      const color = draft.trim();
+      const current = block.isMissing ? "" : block.label;
+      if (color === current) continue;
+      updates.push({
+        productIds: block.products.map((product) => product.id),
+        color: color || null,
+      });
     }
 
-    const uniqueColors = new Set(updates.map((u) => u.color));
-    if (uniqueColors.size === 1 && uniqueColors.has(null)) {
+    if (updates.length === 0) {
       setEditingColor(false);
       setDraftColorByBlock(new Map());
       return;
@@ -353,24 +365,15 @@ export function CategoryGroupDialog({
 
     setIsRenaming(true);
     try {
-      for (const { blockKey, color } of updates) {
-        const block = colorBlocks.find(
-          (b) => (b.key || "no-color") === blockKey,
-        );
-        if (!block) continue;
-        const ok = await updateClusterColorAction(cluster.id, color);
-        if (!ok) {
-          console.error("Не удалось изменить цвет для блока " + blockKey);
-        }
-      }
+      await updateClusterColors(cluster.id, updates);
       setEditingColor(false);
       setDraftColorByBlock(new Map());
     } finally {
       setIsRenaming(false);
     }
-  }, [cluster, draftColorByBlock, colorBlocks, updateClusterColorAction]);
+  };
 
-  const handleSaveTitle = useCallback(async () => {
+  const handleSaveTitle = async () => {
     if (!cluster) return;
     const nextRu = draftTitleRu.trim();
     const nextUk = draftTitleUk.trim() || undefined;
@@ -385,9 +388,9 @@ export function CategoryGroupDialog({
     } finally {
       setIsRenaming(false);
     }
-  }, [cluster, draftTitleRu, draftTitleUk, renameCluster]);
+  };
 
-  const handleSaveSelectedTitles = useCallback(async () => {
+  const handleSaveSelectedTitles = async () => {
     if (!cluster) return;
     const nextRu = draftTitleRu.trim();
     const nextUk = draftTitleUk.trim() || undefined;
@@ -415,7 +418,7 @@ export function CategoryGroupDialog({
     } finally {
       setIsRenaming(false);
     }
-  }, [cluster, draftTitleRu, draftTitleUk, selectedProductIds, renameCluster]);
+  };
 
   const handleSave = () => {
     if (!draftCategoryId) return;

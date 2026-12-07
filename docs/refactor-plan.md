@@ -1,0 +1,46 @@
+# План рефакторинга (ревью от 2026-12-07)
+
+Отмечать `[x]` по мере выполнения. После каждого этапа: `npm run typecheck && npm run lint && npm test`.
+
+## Этап 1 — баги и lint (высший приоритет)
+
+- [x] **Хуки после раннего `return`** — `components/categories/category-group-dialog.tsx`: `if (!cluster) return null;` (~стр. 258) стоит до трёх `useCallback` (~339, 373, 390). Перенести хуки выше return (или вынести тело в дочерний компонент, который рендерится только при `cluster`). Иначе падение «Rendered fewer hooks» при merge/undo с открытым диалогом.
+- [x] **Счётчик «змінено» расходится при поиске** — `withFilteredClusters` в `components/categories/category-app.tsx:104` считает только смену категории, а `makeSection` в `useCategorySections` (`lib/store/category-store.ts`) — через `isClusterChanged` (категория + названия). Использовать `isClusterChanged` в обоих местах.
+- [x] **Потеря стоимости ИИ** — `cleanTitlesWithLlm` в `lib/store/app-store.ts`: при ранних `return` (переключили файл / skipped) накопленный `costUsd` не пишется через `updateDatasetAiCost`. Записывать стоимость в `finally` / перед каждым ранним выходом.
+- [x] **`return {skipped}` внутри воркера** очистки (цикл `runBatch` в `cleanTitlesWithLlm`) останавливает только этот воркер. Ввести общий флаг `aborted`, который проверяют все воркеры.
+- [x] **Неатомарные обновления датасета** — `lib/db/idb.ts`: `updateDatasetCounts`, `updateDatasetClusterCount`, `updateDatasetCleanupRuns`, `updateDatasetAiCost`, `renameDataset` делают get+put в разных транзакциях. Заменить на `patchDataset(id, fn)` с одной readwrite-транзакцией. Также `commit()` в app-store пишет `putGroups`+`deleteGroups` двумя транзакциями — объединить.
+- [x] **`await response.json()` без catch** — `app/api/clean-titles/route.ts` (ответ OpenRouter). Добавить `.catch(() => null)` → 502.
+- [x] Lint: неиспользуемый импорт `DropdownMenuSeparator` в `category-group-dialog.tsx`; `setState` в `useEffect` в `components/categories/bulk-rename-dialog.tsx:58` — считать `regexError` через `useMemo`.
+- [x] **Найдено при правке: цвет по блокам** — `handleSaveColor` в `category-group-dialog.tsx` перебирает цветовые блоки, но вызывает `updateClusterColor(cluster.id, color)` для всего кластера, поэтому последний блок перезаписывает цвет у всех товаров. Нужен метод стора, который меняет цвет конкретных товаров (`productIds` блока).
+
+## Этап 2 — мёртвый код
+
+- [ ] `lib/store/category-store.ts`: удалить `search`, `quickFilter`, `categoryFilter`, `page`, `pageSize` + сеттеры, `orderedClusterIds`, выбор товаров/кластеров (`toggle*/add*/remove*/clearProductSelection`, проверить `selectedClusterIds` — читается в `category-app.tsx:399`), `useVisibleCategoryClusters`, `splitClusterByCategory`, `resetState` поправить. Вид живёт в `lib/store/category-view-store.ts`.
+- [ ] `category-view-store.ts`: поле `visibleLimits`.
+- [ ] `app-store.ts`: `moveProduct`, `createGroupFromProduct` (нигде не вызываются).
+- [ ] `idb.ts`: `putGroup`, `deleteGroup`, `deleteGroups` (после этапа 1 не используется — заменён на `writeGroupsDiff`); дублированный комментарий в `saveDataset`.
+- Перед удалением — `grep` по `components app lib tests`.
+
+## Этап 3 — дублирование
+
+- [ ] `DatasetSidebar` + хук `useInlineRename`: объединить `components/app-sidebar.tsx` и `CategorySidebar` из `category-app.tsx` (~200 строк копии).
+- [ ] `persistGroupedDataset(draft, products, groups)`: общий код из `app-store.importFile` и `category-store.transitionToGrouping` (numberByGroup, saveDataset, productIdByOrder, linkedGroups).
+- [ ] `matchesProductQuery`: поиск по title/article/goodsId — 3 копии (`filterVisibleGroups`, `useVisibleCategoryClusters`, `matchesQuery` в category-app).
+- [ ] `isProductChanged(cluster, product)`: общий предикат для `isClusterChanged` и `changedProductsCount`.
+- [ ] `emptyCleanupResult(total, overrides)` вместо 7 литералов в `cleanTitlesWithLlm`.
+- [ ] `runPool(items, concurrency, fn)` в `lib/` — два ручных пула воркеров в `cleanTitlesWithLlm`.
+- [ ] `createGroupRecord(...)`: дубль объекта группы в `addGroup`+`groups.set` и maxOrder/maxNumber (`ensureOwnGroup`, `createGroupFromProducts`).
+- [ ] Общий хелпер «слить дубликаты в целевую группу» для `renameGroup` и `resetGroupTitle`.
+- [ ] Общий API-клиент для `lib/llm/client.ts` и `lib/jev/client.ts`.
+- [ ] `lib/openrouter.ts`: `authorized()`, fetch с таймаутом, маппинг ошибок из двух роутов `app/api/clean-titles` и `app/api/group-matches`. Упростить тернарник `401 ? 502 : 429 ? 429 : 502` → `status === 429 ? 429 : 502`.
+- [ ] Мелкие утилиты: `sortProductIds` (в обоих сторах), `toggleInSet` (6 мест), SSR-safe localStorage (app-store + category-view-store), сортировка кластеров по `order` (5 раз), `productCategoryId(p)` вместо `originalCategoryId ?? categoryId` (12), константа `UNCATEGORIZED = "Без категорії"` (11), `compareUk` (22 `localeCompare(…, "uk")`).
+- [ ] Одна константа для ключа `"activeDatasetId"` (`ACTIVE_DATASET_KEY` / `GROUPING_ACTIVE_DATASET_KEY`); единый способ `renameDataset` в обоих сторах.
+
+## Этап 4 — архитектура и производительность
+
+- [ ] Вынести `cleanTitlesWithLlm` (~600 строк) в `lib/cleanup/pipeline.ts` как чистую функцию `(groups, products, callbacks) → { next, result }`; селекторы — в отдельный файл. Покрыть тестами.
+- [ ] Undo категорий — на дифф (как в app-store) вместо полного снимка всех кластеров и товаров ×20.
+- [ ] `useCategorySections` / `useCategoryCounters`: один раз считать `Map<clusterId, stats>` вместо многократных `clusterCategories`/`isClusterChanged`.
+- [ ] Кэш LLM: пакетное чтение `getLlmCache` в одной транзакции вместо последовательных await.
+- [ ] `ensureOwnGroup` в цикле — O(n²) и `Math.max(...arr)`; считать max один раз и инкрементировать.
+- [ ] `proxy.ts`: сообщения на русском, остальной UI на украинском — привести к одному языку.

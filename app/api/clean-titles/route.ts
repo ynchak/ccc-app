@@ -137,12 +137,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!response.ok) {
-    const status =
-      response.status === 401
-        ? 502
-        : response.status === 429
-          ? 429
-          : 502;
+    const status = response.status === 429 ? 429 : 502;
     return NextResponse.json(
       {
         error:
@@ -154,18 +149,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const payload: unknown = await response.json();
-  const payloadRecord = payload as { usage?: unknown } | null;
-  const usage = payloadRecord?.usage ?? null;
-  let content: unknown;
-  try {
-    const record = payload as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-    };
-    content = record.choices?.[0]?.message?.content;
-  } catch {
-    content = null;
-  }
+  const payload = (await response.json().catch(() => null)) as {
+    usage?: unknown;
+    choices?: Array<{ message?: { content?: unknown } }>;
+  } | null;
+  const usage = payload?.usage ?? null;
+  const content = payload?.choices?.[0]?.message?.content;
 
   if (typeof content !== "string") {
     return NextResponse.json(

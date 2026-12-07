@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
-  Search01Icon,
 } from "@hugeicons/core-free-icons";
 
 import { Button } from "@/components/ui/button";
@@ -49,22 +48,18 @@ export function BulkRenameDialog({
   const [titleRu, setTitleRu] = useState(true);
   const [titleUk, setTitleUk] = useState(true);
   const [useRegex, setUseRegex] = useState(false);
-  const [regexError, setRegexError] = useState<string | null>(null);
   const [isRenaming, setIsRenaming] = useState(false);
 
   // Валідація регулярного виразу
-  useEffect(() => {
-    if (!useRegex || !findText) {
-      setRegexError(null);
-      return;
-    }
+  const regexError = useMemo(() => {
+    if (!useRegex || !findText) return null;
     try {
       new RegExp(findText);
-      setRegexError(null);
+      return null;
     } catch (error) {
-      setRegexError(
-        error instanceof Error ? error.message : "Некоректне регулярне вираження",
-      );
+      return error instanceof Error
+        ? error.message
+        : "Некоректне регулярне вираження";
     }
   }, [useRegex, findText]);
 

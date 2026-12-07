@@ -67,6 +67,7 @@ import {
 import {
   ATTENTION_SECTION_ID,
   clusterCategories,
+  isClusterChanged,
   useCategoryCounters,
   useCategoryOptions,
   useCategoryPickerOptions,
@@ -114,17 +115,9 @@ function withFilteredClusters(
       (sum, cluster) => sum + cluster.productIds.length,
       0,
     ),
-    changedCount: clusters.filter((cluster) => {
-      if (!cluster.targetCategoryId) return false;
-      return cluster.productIds.some((productId) => {
-        const product = products.get(productId);
-        if (!product) return false;
-        return (
-          (product.originalCategoryId ?? product.categoryId) !==
-          cluster.targetCategoryId
-        );
-      });
-    }).length,
+    changedCount: clusters.filter((cluster) =>
+      isClusterChanged(cluster, products),
+    ).length,
     mixedCount: clusters.filter(
       (cluster) => clusterCategories(cluster, products).length > 1,
     ).length,

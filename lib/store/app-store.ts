@@ -9,7 +9,6 @@ import { buildImportPreview, type ImportPreviewSummary } from "@/lib/csv/preview
 import {
   addGroup,
   deleteDataset as dbDeleteDataset,
-  deleteGroups,
   getSetting,
   loadDatasets,
   loadGroups,
@@ -24,6 +23,7 @@ import {
   updateDatasetAiCost,
   updateDatasetCleanupRuns,
   updateDatasetCounts,
+  writeGroupsDiff,
 } from "@/lib/db/idb";
 import { datasetNameFromProducts } from "@/lib/dataset-name";
 import {
@@ -599,10 +599,8 @@ export const useAppStore = create<AppState>()(
     const changed = [...after.values()].filter(
       (group) => before.get(group.id) !== group,
     );
-    await putGroups(changed);
-
     const removed = [...before.keys()].filter((id) => !after.has(id));
-    await deleteGroups(removed);
+    await writeGroupsDiff(changed, removed);
   };
 
   /** Фиксирует изменение групп, сохраняет его и добавляет запись в undo. */
@@ -1608,6 +1606,9 @@ export const useAppStore = create<AppState>()(
         }
       }
 
+      // Стоимость запросов к ИИ. Записывается в finally, чтобы не потерять
+      // уже оплаченные запросы при раннем выходе или ошибке.
+      let costUsd = 0;
       set({ isLoading: true });
       try {
         let status;
@@ -1680,7 +1681,6 @@ export const useAppStore = create<AppState>()(
           };
         });
 
-        let costUsd = 0;
         const results = new Map<string, CleanTitleResult>();
         const uncached: CleanTitleInput[] = [];
         const promptVersions = [
@@ -1745,8 +1745,11 @@ export const useAppStore = create<AppState>()(
 
         const batches = chunkArray(uncached, CLEANUP_BATCH_SIZE);
         let batchIndex = 0;
+        // Общий флаг: если LLM не настроена, останавливаем все воркеры,
+        // а не только тот, который получил ошибку.
+        let llmNotConfigured = false;
         const runBatch = async () => {
-          while (batchIndex < batches.length) {
+          while (!llmNotConfigured && batchIndex < batches.length) {
             const batch = batches[batchIndex];
             batchIndex++;
             try {
@@ -1774,20 +1777,8 @@ export const useAppStore = create<AppState>()(
               }
             } catch (error) {
               if (error instanceof LlmNotConfiguredError) {
-                return {
-            total,
-            cleaned: 0,
-            merged: 0,
-            modelMerged: 0,
-            codeMerged: 0,
-            colorsSuggested: 0,
-            costUsd: 0,
-            suggestions: [],
-            failed: 0,
-            jevSkipped: true,
-            jevFailed: false,
-            skipped: true,
-          };
+                llmNotConfigured = true;
+                return;
               }
               if (error instanceof LlmRequestError && error.status === 401) {
                 throw error;
@@ -1804,8 +1795,8 @@ export const useAppStore = create<AppState>()(
           { length: Math.min(CLEANUP_CONCURRENCY, batches.length) },
           () => runBatch(),
         );
-        const workerResults = await Promise.all(workers);
-        if (workerResults.some((result) => result?.skipped)) {
+        await Promise.all(workers);
+        if (llmNotConfigured) {
           return {
             total,
             cleaned: 0,
@@ -1831,7 +1822,7 @@ export const useAppStore = create<AppState>()(
             modelMerged: 0,
             codeMerged: 0,
             colorsSuggested: 0,
-            costUsd: 0,
+            costUsd,
             suggestions: [],
             failed: total,
             jevSkipped: false,
@@ -1968,7 +1959,9 @@ export const useAppStore = create<AppState>()(
                 let batchIndex = 0;
 
                 const runBatch = async () => {
-                  while (batchIndex < batches.length) {
+                  // jevSkipped общий для всех воркеров: если Jev не
+                  // настроен, останавливаются все, а не только один.
+                  while (!jevSkipped && batchIndex < batches.length) {
                     const batch = batches[batchIndex];
                     batchIndex++;
                     try {
@@ -2017,7 +2010,7 @@ export const useAppStore = create<AppState>()(
                   modelMerged: 0,
                   codeMerged: 0,
                   colorsSuggested: 0,
-                  costUsd: 0,
+                  costUsd,
                   suggestions: [],
                   failed: total,
                   jevSkipped,
@@ -2047,7 +2040,7 @@ export const useAppStore = create<AppState>()(
                     modelMerged: 0,
                     codeMerged: 0,
                     colorsSuggested: 0,
-                    costUsd: 0,
+                    costUsd,
                     suggestions: [],
                     failed: total,
                     jevSkipped,
@@ -2117,21 +2110,7 @@ export const useAppStore = create<AppState>()(
           // не двигают группы.
           get().resort();
         }
-        if (costUsd > 0 && datasetId !== null) {
-          await updateDatasetAiCost(datasetId, costUsd);
-        }
-        const datasets =
-          costUsd > 0 && datasetId !== null
-            ? get().datasets.map((dataset) =>
-                dataset.id === datasetId
-                  ? {
-                      ...dataset,
-                      aiCostUsd: (dataset.aiCostUsd ?? 0) + costUsd,
-                    }
-                  : dataset,
-              )
-            : get().datasets;
-        set({ mergeSuggestions: suggestions, products, datasets });
+        set({ mergeSuggestions: suggestions, products });
 
         return {
           total,
@@ -2151,6 +2130,23 @@ export const useAppStore = create<AppState>()(
           jevAnswered,
         };
       } finally {
+        if (costUsd > 0 && datasetId !== null) {
+          try {
+            await updateDatasetAiCost(datasetId, costUsd);
+            set({
+              datasets: get().datasets.map((dataset) =>
+                dataset.id === datasetId
+                  ? {
+                      ...dataset,
+                      aiCostUsd: (dataset.aiCostUsd ?? 0) + costUsd,
+                    }
+                  : dataset,
+              ),
+            });
+          } catch (error) {
+            console.error("[cleanup] не вдалося зберегти вартість ШІ:", error);
+          }
+        }
         set({ isLoading: false });
       }
     },

@@ -148,12 +148,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!response.ok) {
-    const status =
-      response.status === 401
-        ? 502
-        : response.status === 429
-          ? 429
-          : 502;
+    const status = response.status === 429 ? 429 : 502;
     return NextResponse.json(
       {
         error:

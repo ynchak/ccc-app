@@ -309,6 +309,24 @@ export async function deleteGroup(groupId: number): Promise<void> {
   await db.delete("groups", groupId);
 }
 
+/**
+ * Записывает изменённые и удаляет убранные группы одной транзакцией, чтобы
+ * при сбое не остаться с наполовину применённым изменением.
+ */
+export async function writeGroupsDiff(
+  changed: Group[],
+  removedIds: number[],
+): Promise<void> {
+  if (changed.length === 0 && removedIds.length === 0) return;
+  const db = await getDb();
+  const tx = db.transaction("groups", "readwrite");
+  await Promise.all([
+    ...changed.map((group) => tx.store.put(group)),
+    ...removedIds.map((groupId) => tx.store.delete(groupId)),
+  ]);
+  await tx.done;
+}
+
 /** Удаляет несколько групп одной транзакцией. */
 export async function deleteGroups(groupIds: number[]): Promise<void> {
   if (groupIds.length === 0) return;
@@ -319,15 +337,27 @@ export async function deleteGroups(groupIds: number[]): Promise<void> {
   await tx.done;
 }
 
+/**
+ * Изменяет запись датасета одной readwrite-транзакцией. Чтение и запись в
+ * разных транзакциях могли бы затереть параллельное обновление другого поля.
+ */
+async function patchDataset(
+  datasetId: number,
+  patch: (dataset: Dataset) => Dataset,
+): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("datasets", "readwrite");
+  const dataset = await tx.store.get(datasetId);
+  if (dataset) await tx.store.put(patch(dataset));
+  await tx.done;
+}
+
 /** Обновляет счётчик групп в датасете. */
 export async function updateDatasetCounts(
   datasetId: number,
   groupCount: number,
 ): Promise<void> {
-  const db = await getDb();
-  const dataset = await db.get("datasets", datasetId);
-  if (!dataset) return;
-  await db.put("datasets", { ...dataset, groupCount });
+  await patchDataset(datasetId, (dataset) => ({ ...dataset, groupCount }));
 }
 
 /** Обновляет количество кластеров на этапе категорий. */
@@ -335,22 +365,18 @@ export async function updateDatasetClusterCount(
   datasetId: number,
   clusterCount: number,
 ): Promise<void> {
-  const db = await getDb();
-  const dataset = await db.get("datasets", datasetId);
-  if (!dataset) return;
-  await db.put("datasets", { ...dataset, clusterCount });
+  await patchDataset(datasetId, (dataset) => ({ ...dataset, clusterCount }));
 }
 
-/** Переименовывает датасет. */
 /** Сохраняет количество ручных запусков очистки для файла. */
 export async function updateDatasetCleanupRuns(
   datasetId: number,
   runs: number,
 ): Promise<void> {
-  const db = await getDb();
-  const dataset = await db.get("datasets", datasetId);
-  if (!dataset) return;
-  await db.put("datasets", { ...dataset, aiCleanupRuns: runs });
+  await patchDataset(datasetId, (dataset) => ({
+    ...dataset,
+    aiCleanupRuns: runs,
+  }));
 }
 
 /** Увеличивает сохранённую стоимость ИИ для файла. */
@@ -359,23 +385,18 @@ export async function updateDatasetAiCost(
   costUsd: number,
 ): Promise<void> {
   if (!Number.isFinite(costUsd) || costUsd <= 0) return;
-  const db = await getDb();
-  const dataset = await db.get("datasets", datasetId);
-  if (!dataset) return;
-  await db.put("datasets", {
+  await patchDataset(datasetId, (dataset) => ({
     ...dataset,
     aiCostUsd: (dataset.aiCostUsd ?? 0) + costUsd,
-  });
+  }));
 }
 
+/** Переименовывает датасет. */
 export async function renameDataset(
   datasetId: number,
   name: string,
 ): Promise<void> {
-  const db = await getDb();
-  const dataset = await db.get("datasets", datasetId);
-  if (!dataset) return;
-  await db.put("datasets", { ...dataset, name });
+  await patchDataset(datasetId, (dataset) => ({ ...dataset, name }));
 }
 
 /** Удаляет датасет вместе с товарами и группами. */
