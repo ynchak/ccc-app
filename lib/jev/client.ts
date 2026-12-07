@@ -1,3 +1,8 @@
+import {
+  requestJson,
+  ServiceRequestError,
+  type ServiceErrors,
+} from "@/lib/api-client";
 import type { JevPair, JevPairResult } from "@/lib/jev/types";
 
 export interface JevStatus {
@@ -6,72 +11,31 @@ export interface JevStatus {
   promptVersion: string;
 }
 
-export class JevNotConfiguredError extends Error {}
-
-export class JevRequestError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
-
-async function readError(response: Response): Promise<string> {
-  try {
-    const data: unknown = await response.json();
-    if (data && typeof data === "object" && "error" in data) {
-      return String((data as { error?: unknown }).error);
-    }
-  } catch {
-    // ignore
-  }
-  return "Помилка перевірки моделей";
-}
-
-export async function fetchJevStatus(): Promise<JevStatus> {
-  const response = await fetch("/api/group-matches", {
-    method: "GET",
-    cache: "no-store",
-  });
-  if (response.status === 503) {
-    throw new JevNotConfiguredError("Jev не налаштований");
-  }
-  if (!response.ok) {
-    throw new JevRequestError(await readError(response), response.status);
-  }
-  return (await response.json()) as JevStatus;
-}
-
-export async function matchPairsBatch(
-  pairs: JevPair[],
-): Promise<{
+export interface JevBatchResponse {
   results: JevPairResult[];
   model: string;
   promptVersion: string;
   usage: unknown;
-}> {
-  const response = await fetch("/api/group-matches", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ pairs }),
-    cache: "no-store",
-  });
+}
 
-  if (response.status === 401) {
-    throw new JevRequestError("Сесія завершилася. Увійдіть знову.", 401);
-  }
-  if (response.status === 503) {
-    throw new JevNotConfiguredError("Jev не налаштований");
-  }
-  if (!response.ok) {
-    throw new JevRequestError(await readError(response), response.status);
-  }
+export class JevNotConfiguredError extends Error {}
 
-  return (await response.json()) as {
-    results: JevPairResult[];
-    model: string;
-    promptVersion: string;
-    usage: unknown;
-  };
+export class JevRequestError extends ServiceRequestError {}
+
+const ENDPOINT = "/api/group-matches";
+
+const errors: ServiceErrors = {
+  notConfigured: () => new JevNotConfiguredError("Jev не налаштований"),
+  request: (message, status) => new JevRequestError(message, status),
+  fallbackMessage: "Помилка перевірки моделей",
+};
+
+/** Проверяет, настроен ли Jev на сервере. */
+export function fetchJevStatus(): Promise<JevStatus> {
+  return requestJson<JevStatus>(ENDPOINT, errors);
+}
+
+/** Отправляет батч пар групп на проверку Jev. */
+export function matchPairsBatch(pairs: JevPair[]): Promise<JevBatchResponse> {
+  return requestJson<JevBatchResponse>(ENDPOINT, errors, { pairs });
 }

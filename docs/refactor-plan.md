@@ -22,9 +22,9 @@
 - [x] `idb.ts`: `putGroup`, `deleteGroup`, `deleteGroups`; дублированный комментарий в `saveDataset`.
 - [x] Найдено сканированием экспортов: удалены неиспользуемые файлы `lib/export/xlsx.ts`, `lib/export/final-xlsx.ts`, `lib/export/category-xlsx.ts` (заменены `unified-xlsx.ts`), `lib/grouping/title-provider.ts`; `buildRenamePreview` + `ProductRenamePreview` в `lib/title-rename.ts`; тип `ParsedRow` в `lib/types.ts`.
 
-## Этап 3 — дублирование
+## Этап 3 — дублирование ✅
 
-- [ ] `DatasetSidebar` + хук `useInlineRename`: объединить `components/app-sidebar.tsx` и `CategorySidebar` из `category-app.tsx` (~200 строк копии).
+- [x] `DatasetSidebar` + `useInlineRename` (`components/dataset-sidebar.tsx`); `AppSidebar` и `CategorySidebar` — тонкие обёртки. Диалог удаления файла внутри общего сайдбара. ⚠️ Проверить вручную в браузере: переименование (фокус после меню, Enter/Esc/blur) и удаление в обоих режимах.
 - [x] `saveGroupedDataset` (`lib/grouping/persist.ts`) для импорта и перехода из Категорий. `saveDataset` связывает группы с товарами по `memberIndexes` в той же транзакции — без второй записи групп. Попутно: после импорта в список Группировки попадали файлы Категорий — исправлено (`loadGroupingDatasets`).
 - [x] `matchesGroupQuery` / `matchesProductQuery` в `lib/product.ts`: поиск в `filterVisibleGroups` и в category-app (третья копия ушла с мёртвым кодом).
 - [x] `isProductChanged` / `isCategoryChanged` в category-store: общий предикат для `isClusterChanged`, `changedProductsCount`, карточки и диалога группы.
@@ -32,8 +32,8 @@
 - [x] `runPool` / `chunkArray` в `lib/pool.ts` вместо двух ручных пулов (с тестами).
 - [x] `addNewGroup` в app-store вместо дублей объекта группы и maxOrder/maxNumber (`ensureOwnGroup`, `createGroupFromProducts`).
 - [x] `absorbDuplicates` для `renameGroup` и `resetGroupTitle` (добавлен тест на сброс названия).
-- [ ] Общий API-клиент для `lib/llm/client.ts` и `lib/jev/client.ts`.
-- [ ] `lib/openrouter.ts`: `authorized()`, fetch с таймаутом, маппинг ошибок из двух роутов `app/api/clean-titles` и `app/api/group-matches`. (Тернарник статуса уже упрощён на этапе 1.)
+- [x] `requestJson` (`lib/api-client.ts`) для клиентов LLM и Jev (с тестами).
+- [x] `lib/server/openrouter.ts`: `requireAuth`, `callOpenRouter` (таймаут, 429/502/504), `jsonError` для обоих роутов; добавлены тесты роутов.
 - [x] Мелкие утилиты (`lib/compare.ts`, `lib/product.ts`, `lib/set.ts`, `lib/store/safe-storage.ts`): `sortProductIds` (в обоих сторах), `toggleInSet` (6 мест), SSR-safe localStorage (app-store + category-view-store), сортировка кластеров по `order` (5 раз), `productCategoryId(p)` вместо `originalCategoryId ?? categoryId` (12), константа `UNCATEGORIZED = "Без категорії"` (11), `compareUk` (22 `localeCompare(…, "uk")`).
 - [x] Ключи настроек в `lib/settings-keys.ts`; `renameDataset` в обоих сторах через атомарный `dbRenameDataset` (`putDataset` удалён).
 

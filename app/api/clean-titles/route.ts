@@ -1,11 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
-  SESSION_COOKIE,
-  isAuthRequired,
-  verifySessionToken,
-} from "@/lib/auth/session";
-import {
   CLEANUP_PROMPT_VERSION,
   CLEANUP_RESPONSE_SCHEMA,
   applyModelResults,
@@ -13,6 +8,13 @@ import {
   type CleanTitleInput,
   type ModelTitleResult,
 } from "@/lib/llm/title-cleanup";
+import {
+  NO_STORE,
+  callOpenRouter,
+  jsonError,
+  openRouterApiKey,
+  requireAuth,
+} from "@/lib/server/openrouter";
 
 export const maxDuration = 60;
 
@@ -22,12 +24,6 @@ const MAX_TITLE_LENGTH = 500;
 
 function modelName(): string {
   return process.env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL;
-}
-
-async function authorized(request: NextRequest): Promise<boolean> {
-  if (!isAuthRequired()) return true;
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  return verifySessionToken(token);
 }
 
 function readItems(body: unknown): CleanTitleInput[] | null {
@@ -58,98 +54,57 @@ function readItems(body: unknown): CleanTitleInput[] | null {
 }
 
 export async function GET(request: NextRequest) {
-  if (!(await authorized(request))) {
-    return NextResponse.json({ error: "Потрібна авторизація" }, { status: 401 });
-  }
-  const configured = Boolean(process.env.OPENROUTER_API_KEY);
+  const unauthorized = await requireAuth(request);
+  if (unauthorized) return unauthorized;
   return NextResponse.json(
     {
-      configured,
+      configured: Boolean(openRouterApiKey()),
       model: modelName(),
       promptVersion: CLEANUP_PROMPT_VERSION,
     },
-    { headers: { "cache-control": "no-store" } },
+    { headers: NO_STORE },
   );
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await authorized(request))) {
-    return NextResponse.json({ error: "Потрібна авторизація" }, { status: 401 });
-  }
+  const unauthorized = await requireAuth(request);
+  if (unauthorized) return unauthorized;
 
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = openRouterApiKey();
   if (!apiKey) {
-    return NextResponse.json(
-      { error: "LLM не налаштована: відсутній OPENROUTER_API_KEY" },
-      { status: 503 },
-    );
+    return jsonError("LLM не налаштована: відсутній OPENROUTER_API_KEY", 503);
   }
 
   const items = readItems(await request.json().catch(() => null));
-  if (!items) {
-    return NextResponse.json(
-      { error: "Некоректний запит" },
-      { status: 400 },
-    );
-  }
+  if (!items) return jsonError("Некоректний запит", 400);
 
   const model = modelName();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
-  let response: Response;
-  try {
-    response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer":
-          process.env.NEXT_PUBLIC_SITE_URL || "https://akin.local",
-        "X-Title": "Akin",
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        max_tokens: 4000,
-        messages: buildCleanupMessages(items),
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "title_cleanup",
-            strict: true,
-            schema: CLEANUP_RESPONSE_SCHEMA,
-          },
+  const call = await callOpenRouter(
+    apiKey,
+    "/chat/completions",
+    {
+      model,
+      temperature: 0,
+      max_tokens: 4000,
+      messages: buildCleanupMessages(items),
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "title_cleanup",
+          strict: true,
+          schema: CLEANUP_RESPONSE_SCHEMA,
         },
-      }),
-    });
-  } catch (error) {
-    console.error(
-      "[clean-titles] OpenRouter fetch failed:",
-      error instanceof Error ? error.message : error,
-    );
-    return NextResponse.json(
-      { error: "OpenRouter не відповів вчасно" },
-      { status: 504 },
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  if (!response.ok) {
-    const status = response.status === 429 ? 429 : 502;
-    return NextResponse.json(
-      {
-        error:
-          status === 429
-            ? "OpenRouter тимчасово обмежив запити"
-            : "OpenRouter повернув помилку",
       },
-      { status },
-    );
-  }
+    },
+    {
+      log: "[clean-titles]",
+      timeout: "OpenRouter не відповів вчасно",
+      failed: "OpenRouter повернув помилку",
+    },
+  );
+  if ("error" in call) return call.error;
 
-  const payload = (await response.json().catch(() => null)) as {
+  const payload = call.payload as {
     usage?: unknown;
     choices?: Array<{ message?: { content?: unknown } }>;
   } | null;
@@ -157,28 +112,19 @@ export async function POST(request: NextRequest) {
   const content = payload?.choices?.[0]?.message?.content;
 
   if (typeof content !== "string") {
-    return NextResponse.json(
-      { error: "Некоректна відповідь LLM" },
-      { status: 502 },
-    );
+    return jsonError("Некоректна відповідь LLM", 502);
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    return NextResponse.json(
-      { error: "LLM повернула невалідний JSON" },
-      { status: 502 },
-    );
+    return jsonError("LLM повернула невалідний JSON", 502);
   }
 
   const resultsValue = (parsed as { results?: unknown } | null)?.results;
   if (!Array.isArray(resultsValue)) {
-    return NextResponse.json(
-      { error: "LLM повернула неочікуваний формат" },
-      { status: 502 },
-    );
+    return jsonError("LLM повернула неочікуваний формат", 502);
   }
 
   const modelResults: ModelTitleResult[] = [];
@@ -204,6 +150,6 @@ export async function POST(request: NextRequest) {
   const results = applyModelResults(items, modelResults);
   return NextResponse.json(
     { results, model, promptVersion: CLEANUP_PROMPT_VERSION, usage },
-    { headers: { "cache-control": "no-store" } },
+    { headers: NO_STORE },
   );
 }

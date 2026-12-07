@@ -1,17 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
-  SESSION_COOKIE,
-  isAuthRequired,
-  verifySessionToken,
-} from "@/lib/auth/session";
-import {
   DEFAULT_JEV_MODEL,
   JEV_PROMPT_VERSION,
   buildJevRequestBody,
   parseJevAnswers,
 } from "@/lib/jev/system-one";
 import type { JevPair, JevGroupProfile } from "@/lib/jev/types";
+import {
+  NO_STORE,
+  callOpenRouter,
+  jsonError,
+  openRouterApiKey,
+  requireAuth,
+} from "@/lib/server/openrouter";
 
 export const maxDuration = 60;
 
@@ -21,12 +23,6 @@ const MAX_EXAMPLES = 3;
 
 function modelName(): string {
   return process.env.OPENROUTER_JEV_MODEL?.trim() || DEFAULT_JEV_MODEL;
-}
-
-async function authorized(request: NextRequest): Promise<boolean> {
-  if (!isAuthRequired()) return true;
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  return verifySessionToken(token);
 }
 
 function readProfile(value: unknown): JevGroupProfile | null {
@@ -83,97 +79,51 @@ function readPairs(body: unknown): JevPair[] | null {
 }
 
 export async function GET(request: NextRequest) {
-  if (!(await authorized(request))) {
-    return NextResponse.json({ error: "Потрібна авторизація" }, { status: 401 });
-  }
+  const unauthorized = await requireAuth(request);
+  if (unauthorized) return unauthorized;
   return NextResponse.json(
     {
-      configured: Boolean(process.env.OPENROUTER_API_KEY),
+      configured: Boolean(openRouterApiKey()),
       model: modelName(),
       promptVersion: JEV_PROMPT_VERSION,
     },
-    { headers: { "cache-control": "no-store" } },
+    { headers: NO_STORE },
   );
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await authorized(request))) {
-    return NextResponse.json({ error: "Потрібна авторизація" }, { status: 401 });
-  }
+  const unauthorized = await requireAuth(request);
+  if (unauthorized) return unauthorized;
 
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = openRouterApiKey();
   if (!apiKey) {
-    return NextResponse.json(
-      { error: "Jev не налаштований: відсутній OPENROUTER_API_KEY" },
-      { status: 503 },
-    );
+    return jsonError("Jev не налаштований: відсутній OPENROUTER_API_KEY", 503);
   }
 
   const pairs = readPairs(await request.json().catch(() => null));
-  if (!pairs) {
-    return NextResponse.json(
-      { error: "Некоректний запит" },
-      { status: 400 },
-    );
-  }
+  if (!pairs) return jsonError("Некоректний запит", 400);
 
   const model = modelName();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
-  let response: Response;
-  try {
-    response = await fetch("https://openrouter.ai/api/v1/systemone", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer":
-          process.env.NEXT_PUBLIC_SITE_URL || "https://akin.local",
-        "X-Title": "Akin",
-      },
-      signal: controller.signal,
-      body: JSON.stringify(buildJevRequestBody(pairs, model)),
-    });
-  } catch (error) {
-    console.error(
-      "[group-matches] OpenRouter Jev fetch failed:",
-      error instanceof Error ? error.message : error,
-    );
-    return NextResponse.json(
-      { error: "Jev не відповів вчасно" },
-      { status: 504 },
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
+  const call = await callOpenRouter(
+    apiKey,
+    "/systemone",
+    buildJevRequestBody(pairs, model),
+    {
+      log: "[group-matches]",
+      timeout: "Jev не відповів вчасно",
+      failed: "OpenRouter повернув помилку Jev",
+    },
+  );
+  if ("error" in call) return call.error;
 
-  if (!response.ok) {
-    const status = response.status === 429 ? 429 : 502;
-    return NextResponse.json(
-      {
-        error:
-          status === 429
-            ? "OpenRouter тимчасово обмежив запити"
-            : "OpenRouter повернув помилку Jev",
-      },
-      { status },
-    );
-  }
-
-  const payload: unknown = await response.json().catch(() => null);
+  const payload = call.payload;
   if (!payload || typeof payload !== "object") {
-    return NextResponse.json(
-      { error: "Некоректна відповідь Jev" },
-      { status: 502 },
-    );
+    return jsonError("Некоректна відповідь Jev", 502);
   }
 
   const results = parseJevAnswers(pairs, payload);
   if (results.length === 0) {
-    return NextResponse.json(
-      { error: "Jev не повернув результати" },
-      { status: 502 },
-    );
+    return jsonError("Jev не повернув результати", 502);
   }
 
   const record = payload as {
@@ -191,6 +141,6 @@ export async function POST(request: NextRequest) {
       promptVersion: JEV_PROMPT_VERSION,
       usage: record.usage ?? null,
     },
-    { headers: { "cache-control": "no-store" } },
+    { headers: NO_STORE },
   );
 }
