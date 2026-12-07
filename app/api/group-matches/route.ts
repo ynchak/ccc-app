@@ -9,11 +9,13 @@ import {
 import type { JevPair, JevGroupProfile } from "@/lib/jev/types";
 import {
   NO_STORE,
-  callOpenRouter,
+  GATEWAY_PATHS,
+  callGateway,
   jsonError,
-  openRouterApiKey,
+  gatewayApiKey,
+  gatewayUsage,
   requireAuth,
-} from "@/lib/server/openrouter";
+} from "@/lib/server/ai-gateway";
 
 export const maxDuration = 60;
 
@@ -22,7 +24,7 @@ const MAX_TEXT_LENGTH = 500;
 const MAX_EXAMPLES = 3;
 
 function modelName(): string {
-  return process.env.OPENROUTER_JEV_MODEL?.trim() || DEFAULT_JEV_MODEL;
+  return process.env.AI_GATEWAY_JEV_MODEL?.trim() || DEFAULT_JEV_MODEL;
 }
 
 function readProfile(value: unknown): JevGroupProfile | null {
@@ -83,7 +85,7 @@ export async function GET(request: NextRequest) {
   if (unauthorized) return unauthorized;
   return NextResponse.json(
     {
-      configured: Boolean(openRouterApiKey()),
+      configured: Boolean(gatewayApiKey()),
       model: modelName(),
       promptVersion: JEV_PROMPT_VERSION,
     },
@@ -95,23 +97,23 @@ export async function POST(request: NextRequest) {
   const unauthorized = await requireAuth(request);
   if (unauthorized) return unauthorized;
 
-  const apiKey = openRouterApiKey();
+  const apiKey = gatewayApiKey();
   if (!apiKey) {
-    return jsonError("Jev не налаштований: відсутній OPENROUTER_API_KEY", 503);
+    return jsonError("Jev не налаштований: відсутній AI_GATEWAY_API_KEY", 503);
   }
 
   const pairs = readPairs(await request.json().catch(() => null));
   if (!pairs) return jsonError("Некоректний запит", 400);
 
   const model = modelName();
-  const call = await callOpenRouter(
+  const call = await callGateway(
     apiKey,
-    "/systemone",
+    GATEWAY_PATHS.systemOne,
     buildJevRequestBody(pairs, model),
     {
       log: "[group-matches]",
       timeout: "Jev не відповів вчасно",
-      failed: "OpenRouter повернув помилку Jev",
+      failed: "AI Gateway повернув помилку Jev",
     },
   );
   if ("error" in call) return call.error;
@@ -126,10 +128,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Jev не повернув результати", 502);
   }
 
-  const record = payload as {
-    model?: unknown;
-    usage?: unknown;
-  };
+  const record = payload as { model?: unknown };
 
   return NextResponse.json(
     {
@@ -139,7 +138,7 @@ export async function POST(request: NextRequest) {
           ? record.model
           : model,
       promptVersion: JEV_PROMPT_VERSION,
-      usage: record.usage ?? null,
+      usage: gatewayUsage(payload),
     },
     { headers: NO_STORE },
   );

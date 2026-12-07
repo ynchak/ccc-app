@@ -1,7 +1,7 @@
 import type { JevPair, JevPairResult } from "@/lib/jev/types";
 
 export const JEV_PROMPT_VERSION = "jev-same-model-v3";
-export const DEFAULT_JEV_MODEL = "typesafe/jev-1.14";
+export const DEFAULT_JEV_MODEL = "typesafe-ai/jev-1.14.0";
 
 interface JevQuestion {
   type: "noul";

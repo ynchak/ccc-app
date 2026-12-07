@@ -10,11 +10,13 @@ import {
 } from "@/lib/llm/title-cleanup";
 import {
   NO_STORE,
-  callOpenRouter,
+  GATEWAY_PATHS,
+  callGateway,
   jsonError,
-  openRouterApiKey,
+  gatewayApiKey,
+  gatewayUsage,
   requireAuth,
-} from "@/lib/server/openrouter";
+} from "@/lib/server/ai-gateway";
 
 export const maxDuration = 60;
 
@@ -23,7 +25,7 @@ const MAX_ITEMS = 30;
 const MAX_TITLE_LENGTH = 500;
 
 function modelName(): string {
-  return process.env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL;
+  return process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_MODEL;
 }
 
 function readItems(body: unknown): CleanTitleInput[] | null {
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest) {
   if (unauthorized) return unauthorized;
   return NextResponse.json(
     {
-      configured: Boolean(openRouterApiKey()),
+      configured: Boolean(gatewayApiKey()),
       model: modelName(),
       promptVersion: CLEANUP_PROMPT_VERSION,
     },
@@ -70,18 +72,18 @@ export async function POST(request: NextRequest) {
   const unauthorized = await requireAuth(request);
   if (unauthorized) return unauthorized;
 
-  const apiKey = openRouterApiKey();
+  const apiKey = gatewayApiKey();
   if (!apiKey) {
-    return jsonError("LLM не налаштована: відсутній OPENROUTER_API_KEY", 503);
+    return jsonError("LLM не налаштована: відсутній AI_GATEWAY_API_KEY", 503);
   }
 
   const items = readItems(await request.json().catch(() => null));
   if (!items) return jsonError("Некоректний запит", 400);
 
   const model = modelName();
-  const call = await callOpenRouter(
+  const call = await callGateway(
     apiKey,
-    "/chat/completions",
+    GATEWAY_PATHS.chat,
     {
       model,
       temperature: 0,
@@ -98,17 +100,16 @@ export async function POST(request: NextRequest) {
     },
     {
       log: "[clean-titles]",
-      timeout: "OpenRouter не відповів вчасно",
-      failed: "OpenRouter повернув помилку",
+      timeout: "AI Gateway не відповів вчасно",
+      failed: "AI Gateway повернув помилку",
     },
   );
   if ("error" in call) return call.error;
 
   const payload = call.payload as {
-    usage?: unknown;
     choices?: Array<{ message?: { content?: unknown } }>;
   } | null;
-  const usage = payload?.usage ?? null;
+  const usage = gatewayUsage(payload);
   const content = payload?.choices?.[0]?.message?.content;
 
   if (typeof content !== "string") {

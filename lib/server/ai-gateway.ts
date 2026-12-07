@@ -9,8 +9,16 @@ import {
 /** Ответы API не кэшируются. */
 export const NO_STORE = { "cache-control": "no-store" };
 
-const OPENROUTER_URL = "https://openrouter.ai/api/v1";
-const OPENROUTER_TIMEOUT_MS = 45_000;
+const GATEWAY_URL = "https://ai-gateway.vercel.sh";
+const GATEWAY_TIMEOUT_MS = 45_000;
+
+/** Пути Vercel AI Gateway. */
+export const GATEWAY_PATHS = {
+  /** OpenAI-совместимый чат. */
+  chat: "/v1/chat/completions",
+  /** TypeSafe-совместимый System One API для Jev. */
+  systemOne: "/typesafe/v1/systemone",
+} as const;
 
 /** JSON-ответ с ошибкой. */
 export function jsonError(message: string, status: number): NextResponse {
@@ -31,50 +39,53 @@ export async function requireAuth(
     : jsonError("Потрібна авторизація", 401);
 }
 
-/** Ключ OpenRouter из окружения, если он задан. */
-export function openRouterApiKey(): string | undefined {
-  return process.env.OPENROUTER_API_KEY || undefined;
+/**
+ * Ключ AI Gateway из окружения. На Vercel без ключа подходит OIDC-токен
+ * проекта; ключ, если задан, важнее токена.
+ */
+export function gatewayApiKey(): string | undefined {
+  return (
+    process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || undefined
+  );
 }
 
 /** Тексты ошибок конкретного сервиса. */
-export interface OpenRouterLabels {
+export interface GatewayLabels {
   /** Префикс в логах сервера, например `[clean-titles]`. */
   log: string;
   /** Сервис не ответил или запрос оборвался. */
   timeout: string;
-  /** OpenRouter вернул ошибку (кроме 429). */
+  /** Шлюз вернул ошибку (кроме 429). */
   failed: string;
 }
 
 /**
- * POST-запрос к OpenRouter с таймаутом. Возвращает разобранный JSON
+ * POST-запрос к AI Gateway с таймаутом. Возвращает разобранный JSON
  * (`null`, если тело не JSON) или готовый ответ с ошибкой: 504 при
  * таймауте/сбое сети, 429 при ограничении частоты, 502 в остальных случаях.
  */
-export async function callOpenRouter(
+export async function callGateway(
   apiKey: string,
   path: string,
   body: unknown,
-  labels: OpenRouterLabels,
+  labels: GatewayLabels,
 ): Promise<{ payload: unknown } | { error: NextResponse }> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
   let response: Response;
   try {
-    response = await fetch(`${OPENROUTER_URL}${path}`, {
+    response = await fetch(`${GATEWAY_URL}${path}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL || "https://akin.local",
-        "X-Title": "Akin",
       },
       signal: controller.signal,
       body: JSON.stringify(body),
     });
   } catch (error) {
     console.error(
-      `${labels.log} OpenRouter fetch failed:`,
+      `${labels.log} AI Gateway fetch failed:`,
       error instanceof Error ? error.message : error,
     );
     return { error: jsonError(labels.timeout, 504) };
@@ -83,13 +94,42 @@ export async function callOpenRouter(
   }
 
   if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error(
+      `${labels.log} AI Gateway ${response.status}:`,
+      detail.slice(0, 500),
+    );
     return {
       error:
         response.status === 429
-          ? jsonError("OpenRouter тимчасово обмежив запити", 429)
+          ? jsonError("AI Gateway тимчасово обмежив запити", 429)
           : jsonError(labels.failed, 502),
     };
   }
 
   return { payload: await response.json().catch(() => null) };
+}
+
+/**
+ * Usage для клиента: токены из ответа шлюза плюс стоимость в долларах
+ * числом. Шлюз отдаёт стоимость строкой в `provider_metadata.gateway.cost`.
+ */
+export function gatewayUsage(payload: unknown): Record<string, unknown> {
+  const record =
+    payload && typeof payload === "object"
+      ? (payload as {
+          usage?: unknown;
+          provider_metadata?: { gateway?: { cost?: unknown } };
+        })
+      : {};
+  const usage =
+    record.usage && typeof record.usage === "object"
+      ? (record.usage as Record<string, unknown>)
+      : {};
+  const raw = record.provider_metadata?.gateway?.cost ?? usage.cost;
+  const cost = typeof raw === "string" ? Number(raw) : raw;
+  return {
+    ...usage,
+    cost: typeof cost === "number" && Number.isFinite(cost) ? cost : 0,
+  };
 }

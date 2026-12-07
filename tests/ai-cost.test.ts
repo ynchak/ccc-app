@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { formatUsd, usageCost } from "@/lib/ai-cost";
 
-test("стоимость берётся из usage OpenRouter", () => {
+test("стоимость берётся из usage нашего API", () => {
   assert.equal(usageCost({ cost: 0.00042 }), 0.00042);
   assert.equal(usageCost({ cost: 0 }), 0);
   assert.equal(usageCost({ cost: "bad" }), 0);

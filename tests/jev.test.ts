@@ -224,8 +224,8 @@ test("Jev: запрос содержит две Noul-проверки на па�
     [2, group(2, [2])],
   ]);
   const jevPair = pair(groups.get(1)!, groups.get(2)!, products);
-  const body = buildJevRequestBody([jevPair], "typesafe/jev-1.14");
-  assert.equal(body.model, "typesafe/jev-1.14");
+  const body = buildJevRequestBody([jevPair], "typesafe-ai/jev-1.14.0");
+  assert.equal(body.model, "typesafe-ai/jev-1.14.0");
   assert.ok(body.questions.pair_0_type);
   assert.ok(body.questions.pair_0_model);
 });
@@ -276,7 +276,7 @@ test("Jev отримує компактний профіль пари", () => {
     [2, group(2, [2])],
   ]);
   const jevPair = pair(groups.get(1)!, groups.get(2)!, products);
-  const body = buildJevRequestBody([jevPair], "typesafe/jev-1.14");
+  const body = buildJevRequestBody([jevPair], "typesafe-ai/jev-1.14.0");
   const state = body.state as {
     pairs: Array<{ a: Record<string, unknown>; b: Record<string, unknown> }>;
   };

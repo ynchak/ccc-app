@@ -403,7 +403,7 @@ export function applyModelResults(
   });
 }
 
-/** Сообщения для OpenRouter. */
+/** Сообщения для LLM. */
 export function buildCleanupMessages(inputs: CleanTitleInput[]) {
   return [
     {

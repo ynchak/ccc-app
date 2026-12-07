@@ -1,4 +1,4 @@
-/** Стоимость запроса по данным usage от OpenRouter. */
+/** Стоимость запроса из usage, который вернул наш API (см. `gatewayUsage`). */
 export function usageCost(usage: unknown): number {
   if (!usage || typeof usage !== "object") return 0;
   const value = (usage as { cost?: unknown }).cost;
