@@ -9,6 +9,10 @@ import {
   type ModelTitleResult,
 } from "@/lib/llm/title-cleanup";
 import {
+  DEFAULT_CLEANUP_MODEL,
+  cleanupRequestOptions,
+} from "@/lib/llm/cleanup-models";
+import {
   NO_STORE,
   GATEWAY_PATHS,
   callGateway,
@@ -20,12 +24,11 @@ import {
 
 export const maxDuration = 60;
 
-const DEFAULT_MODEL = "anthropic/claude-haiku-5.5";
 const MAX_ITEMS = 30;
 const MAX_TITLE_LENGTH = 500;
 
 function modelName(): string {
-  return process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_MODEL;
+  return process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_CLEANUP_MODEL;
 }
 
 function readItems(body: unknown): CleanTitleInput[] | null {
@@ -97,6 +100,7 @@ export async function POST(request: NextRequest) {
           schema: CLEANUP_RESPONSE_SCHEMA,
         },
       },
+      ...cleanupRequestOptions(model),
     },
     {
       log: "[clean-titles]",

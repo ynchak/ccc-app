@@ -50,7 +50,7 @@
 APP_PASSWORD=пароль-для-входа
 APP_AUTH_SECRET=случайная-строка-32+-символа
 AI_GATEWAY_API_KEY=ключ-ai-gateway
-AI_GATEWAY_MODEL=anthropic/claude-haiku-5.5
+AI_GATEWAY_MODEL=thinkingmachines/inkling-2-mini
 AI_GATEWAY_JEV_MODEL=typesafe-ai/jev-1.14.0
 ```
 

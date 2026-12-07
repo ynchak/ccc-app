@@ -4,8 +4,9 @@
  * Использует тот же промпт, схему и `applyModelResults`, что и приложение,
  * поэтому словарная дочистка цвета и размера учитывается.
  *
- * Запуск: node --env-file=.env --import tsx eval/run-cleanup.ts [модель[+noreason] ...]
+ * Запуск: node --env-file=.env --import tsx eval/run-cleanup.ts [модель[+noreason|+reason] ...]
  * Без аргументов — набор по умолчанию. `none` — без LLM, только код.
+ * Без флага модель вызывается с настройками из `lib/llm/cleanup-models.ts`.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -18,13 +19,14 @@ import {
   type CleanTitleResult,
   type ModelTitleResult,
 } from "@/lib/llm/title-cleanup";
+import { cleanupRequestOptions } from "@/lib/llm/cleanup-models";
 
 const BATCH_SIZE = 10;
 const CONCURRENCY = 5;
 const DEFAULT_MODELS = [
   "none",
+  "thinkingmachines/inkling-2-mini",
   "anthropic/claude-haiku-5.5",
-  "anthropic/claude-haiku-5.5+noreason",
   "google/gemini-2.5-flash-lite",
   "openai/gpt-5-nano",
   "deepseek/deepseek-v4-flash",
@@ -86,7 +88,12 @@ async function callModel(
             schema: CLEANUP_RESPONSE_SCHEMA,
           },
         },
-        ...(flag === "noreason" ? { reasoning: { enabled: false } } : {}),
+        // Без флага — настройки из lib/llm/cleanup-models.ts, как в приложении.
+        ...(flag === "noreason"
+          ? { reasoning: { enabled: false } }
+          : flag === "reason"
+            ? {}
+            : cleanupRequestOptions(model)),
       }),
     },
   );
