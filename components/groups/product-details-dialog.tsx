@@ -37,14 +37,14 @@ function Field({
   suggested?: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b py-2 text-sm last:border-b-0 sm:border-b-0 sm:py-1.5">
+    <div className="flex items-start justify-between gap-4 border-b border-hairline py-2 text-sm last:border-b-0">
       <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="flex items-center gap-1 text-right break-words">
         {value}
         {suggested ? (
           <Badge
-            variant="outline"
-            className="h-4 shrink-0 border-primary/30 bg-primary/10 px-1 text-xs text-foreground"
+            variant="secondary"
+            className="h-4 shrink-0 bg-primary/10 px-1.5 text-[11px] text-primary"
             title="Колір запропоновано сервісом"
           >
             ШІ
@@ -85,7 +85,7 @@ function ProductGallery({ images, title }: { images: string[]; title: string }) 
   };
 
   return (
-    <div className="relative h-72 w-full overflow-hidden rounded-lg bg-muted sm:h-full sm:min-h-80">
+    <div className="relative h-72 w-full overflow-hidden rounded-xl bg-white ring-1 ring-hairline sm:h-full sm:min-h-80 dark:bg-muted">
       {currentImage && !imageFailed ? (
         <button
           type="button"
@@ -118,7 +118,7 @@ function ProductGallery({ images, title }: { images: string[]; title: string }) 
         <button
           type="button"
           onClick={() => setIsZoomed(true)}
-          className="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-full bg-background/90 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
+          className="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-full bg-background/75 shadow-e2 ring-1 ring-hairline backdrop-blur-md text-muted-foreground transition-colors hover:text-foreground"
           aria-label="Збільшити фото"
           title="Збільшити фото"
         >
@@ -131,7 +131,7 @@ function ProductGallery({ images, title }: { images: string[]; title: string }) 
           <button
             type="button"
             onClick={showPrev}
-            className="absolute top-1/2 left-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm backdrop-blur transition-opacity hover:opacity-100"
+            className="absolute top-1/2 left-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/75 shadow-e2 ring-1 ring-hairline backdrop-blur-md text-foreground transition-[background-color,scale] hover:bg-background/90 active:scale-95"
             aria-label="Попереднє фото"
           >
             <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
@@ -139,12 +139,12 @@ function ProductGallery({ images, title }: { images: string[]; title: string }) 
           <button
             type="button"
             onClick={showNext}
-            className="absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm backdrop-blur transition-opacity hover:opacity-100"
+            className="absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/75 shadow-e2 ring-1 ring-hairline backdrop-blur-md text-foreground transition-[background-color,scale] hover:bg-background/90 active:scale-95"
             aria-label="Наступне фото"
           >
             <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
           </button>
-          <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-2 py-0.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
+          <span className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background/75 shadow-e2 ring-1 ring-hairline backdrop-blur-md px-2.5 py-0.5 text-xs text-muted-foreground tabular-nums">
             {safeIndex + 1} / {images.length}
           </span>
         </>
@@ -222,7 +222,7 @@ export function ProductDetailsDialog({
 
             <div className="flex min-w-0 flex-col gap-4">
               {fields.length > 0 ? (
-                <div className="flex flex-col">
+                <div className="flex flex-col rounded-xl bg-well px-3.5 py-1">
                   {fields.map((field) => (
                     <Field
                       key={field.label}

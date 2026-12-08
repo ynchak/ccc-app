@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { Label } from "@/components/ui/label";
 import { groupsLabel, productsLabel } from "@/lib/plural";
 import { notify } from "@/lib/store/toast-store";
@@ -118,10 +118,10 @@ export function MergeGroupsDialog({
             {selected.map((group) => (
               <label
                 key={group.id}
-                className={`flex min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-lg border p-3 transition-colors ${
+                className={`flex min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl p-3 transition-[background-color,box-shadow] duration-200 ${
                   targetId === group.id
-                    ? "border-foreground/25 bg-accent"
-                    : "border-border"
+                    ? "bg-primary/8 ring-[1.5px] ring-primary/60"
+                    : "bg-well hover:bg-foreground/[0.06]"
                 }`}
               >
                 <input
@@ -133,7 +133,7 @@ export function MergeGroupsDialog({
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                    <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground tabular-nums ring-1 ring-hairline">
                       № {group.number}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm font-medium" title={group.title}>
@@ -165,19 +165,14 @@ export function MergeGroupsDialog({
           {selected.length > 0 ? (
             <div className="flex flex-col gap-2">
               <Label>Додати групу</Label>
-              <div className="relative">
-                <HugeiconsIcon
-                  icon={Search01Icon}
-                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Пошук групи…"
-                  className="pl-8"
-                />
-              </div>
-              <div className="max-h-48 min-w-0 overflow-y-auto rounded-lg border">
+              <SearchField
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                hasValue={query.length > 0}
+                onClear={() => setQuery("")}
+                placeholder="Пошук групи…"
+              />
+              <div className="max-h-48 min-w-0 overflow-y-auto rounded-xl bg-well p-1">
                 {candidates.length === 0 ? (
                   <p className="p-3 text-sm text-muted-foreground">
                     Більше немає груп у цій категорії.
@@ -188,10 +183,10 @@ export function MergeGroupsDialog({
                       key={group.id}
                       type="button"
                       onClick={() => setSelectedIds([...selectedIds, group.id])}
-                      className="flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent"
+                      className="flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05] focus-visible:outline-none"
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                        <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground tabular-nums ring-1 ring-hairline">
                           № {group.number}
                         </span>
                         <span className="min-w-0 flex-1 truncate" title={group.title}>
@@ -373,26 +368,21 @@ export function MoveProductsDialog({
         </DialogHeader>
 
         {mixedCategories ? (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          <p className="rounded-xl bg-well p-4 text-sm text-muted-foreground">
             Перемістити всі вибрані товари в одну групу не можна: вони з різних
             категорій. Можна винести кожен товар в окрему групу.
           </p>
         ) : (
           <div className="flex flex-col gap-2 min-w-0">
-            <div className="relative min-w-0">
-              <HugeiconsIcon
-                icon={Search01Icon}
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Пошук групи…"
-                className="pl-8 min-w-0"
-              />
-            </div>
+            <SearchField
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              hasValue={query.length > 0}
+              onClear={() => setQuery("")}
+              placeholder="Пошук групи…"
+            />
 
-            <div className="max-h-72 min-w-0 overflow-y-auto rounded-lg border">
+            <div className="max-h-72 min-w-0 overflow-y-auto rounded-xl bg-well p-1">
               {candidates.length === 0 ? (
                 <p className="p-4 text-sm text-muted-foreground">
                   Груп не знайдено. Створіть нову.
@@ -403,10 +393,10 @@ export function MoveProductsDialog({
                     key={group.id}
                     type="button"
                     onClick={() => void handleMove(group.id)}
-                    className="flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent"
+                    className="flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05] focus-visible:outline-none"
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground tabular-nums ring-1 ring-hairline">
                         № {group.number}
                       </span>
                       <span className="min-w-0 flex-1 truncate" title={group.title}>

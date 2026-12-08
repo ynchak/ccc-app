@@ -70,7 +70,8 @@ export function useBottomBarOffset() {
     const update = () =>
       root.style.setProperty(
         "--bottom-bar-height",
-        `${element.getBoundingClientRect().height}px`,
+        // Вместе с отступом снизу: панель может «парить» над краем окна.
+        `${Math.max(0, window.innerHeight - element.getBoundingClientRect().top)}px`,
       );
     update();
     const observer = new ResizeObserver(update);

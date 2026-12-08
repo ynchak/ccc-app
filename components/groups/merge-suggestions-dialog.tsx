@@ -82,12 +82,12 @@ function ProductPreview({
 
   return (
     <div
-      className={`flex min-w-0 flex-col gap-1.5 rounded-md border bg-background p-1.5 ${
+      className={`flex min-w-0 flex-col gap-1.5 rounded-xl bg-card p-1.5 shadow-e1 ring-1 ring-hairline ${
         featured ? "col-span-2" : ""
       }`}
     >
       <div
-        className={`relative overflow-hidden rounded bg-muted ${
+        className={`relative overflow-hidden rounded-lg bg-white dark:bg-muted ${
           featured ? "aspect-[4/3]" : "aspect-square"
         }`}
       >
@@ -126,7 +126,7 @@ function ProductPreview({
         )}
 
         {product.images.length > 1 ? (
-          <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded-full border border-border/60 bg-background/95 px-1.5 py-0.5 text-xs text-muted-foreground">
+          <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded-full bg-background/75 px-2 py-0.5 text-xs text-muted-foreground shadow-e1 ring-1 ring-hairline backdrop-blur-md">
             {product.images.length} фото
           </span>
         ) : null}
@@ -148,12 +148,12 @@ function ProductPreview({
           }`}
         >
           {product.size ? (
-            <span className="rounded bg-muted px-1 py-0.5">
+            <span className="rounded-md bg-muted px-1.5 py-0.5">
               {product.size}
             </span>
           ) : null}
           {product.color ? (
-            <span className="rounded bg-muted px-1 py-0.5">
+            <span className="rounded-md bg-muted px-1.5 py-0.5">
               {product.color}
             </span>
           ) : null}
@@ -199,9 +199,9 @@ function GroupSide({ side }: { side: ComparisonSide }) {
     : colorProducts.slice(0, PREVIEW_LIMIT);
 
   return (
-    <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
+    <div className="min-w-0 rounded-2xl bg-well p-3">
       <div className="flex min-w-0 items-start gap-2">
-        <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-xs text-muted-foreground">
+        <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground tabular-nums ring-1 ring-hairline">
           № {side.number}
         </span>
         <div className="min-w-0 flex-1">
@@ -221,7 +221,7 @@ function GroupSide({ side }: { side: ComparisonSide }) {
       </div>
 
       {side.products.length === 0 ? (
-        <p className="mt-3 rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+        <p className="mt-3 rounded-xl bg-card/60 p-3 text-xs text-muted-foreground">
           Немає товарів для показу.
         </p>
       ) : (
@@ -253,7 +253,7 @@ function GroupSide({ side }: { side: ComparisonSide }) {
         </>
       )}
 
-      <details className="mt-3 rounded-md border bg-background/60 px-2.5 py-2">
+      <details className="mt-3 rounded-xl bg-card px-3 py-2 ring-1 ring-hairline">
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
           Деталі
         </summary>
@@ -288,7 +288,7 @@ function Evidence({ comparison }: { comparison: GroupComparison }) {
   ].filter((value): value is string => value !== null);
 
   return (
-    <div className="mt-3 rounded-lg border p-3">
+    <div className="mt-3 rounded-2xl bg-well p-3">
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium">Спільне</span>
         {commonChips.length > 0 ? (
@@ -438,7 +438,7 @@ export function MergeSuggestionsDialog({
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-foreground/40 transition-[width]"
+                className="h-full rounded-full bg-primary transition-[width] duration-300 ease-standard"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -499,7 +499,7 @@ export function MergeSuggestionsDialog({
             </div>
           </div>
         ) : (
-          <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+          <div className="rounded-2xl bg-well p-8 text-center text-sm text-muted-foreground">
             {visible.length === 0 && total > 0
               ? "Усі пропозиції переглянуто."
               : "Пропозицій немає."}

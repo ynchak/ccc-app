@@ -306,7 +306,7 @@ export function ProductImageLightbox({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-xl"
       role="dialog"
       aria-modal="true"
       aria-label="Перегляд фото"
@@ -315,7 +315,7 @@ export function ProductImageLightbox({
       <button
         type="button"
         onClick={onClose}
-        className="absolute top-4 right-4 z-20 flex size-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+        className="absolute top-4 right-4 z-20 flex size-9 items-center justify-center rounded-full bg-white/12 text-white ring-1 ring-white/10 backdrop-blur-md transition-[background-color,scale] hover:bg-white/20 active:scale-95"
         aria-label="Закрити перегляд"
       >
         <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
@@ -372,7 +372,7 @@ export function ProductImageLightbox({
               event.stopPropagation();
               showPrev();
             }}
-            className="absolute top-1/2 left-4 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+            className="absolute top-1/2 left-4 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white ring-1 ring-white/10 backdrop-blur-md transition-[background-color,scale] hover:bg-white/20 active:scale-95"
             aria-label="Попереднє фото"
           >
             <HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" />
@@ -383,7 +383,7 @@ export function ProductImageLightbox({
               event.stopPropagation();
               showNext();
             }}
-            className="absolute top-1/2 right-4 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+            className="absolute top-1/2 right-4 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white ring-1 ring-white/10 backdrop-blur-md transition-[background-color,scale] hover:bg-white/20 active:scale-95"
             aria-label="Наступне фото"
           >
             <HugeiconsIcon icon={ArrowRight01Icon} className="size-5" />
@@ -395,7 +395,7 @@ export function ProductImageLightbox({
       ) : null}
 
       <div
-        className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/55 p-1 text-white backdrop-blur"
+        className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/12 p-1 text-white ring-1 ring-white/10 backdrop-blur-md"
         onClick={(event) => event.stopPropagation()}
       >
         <button

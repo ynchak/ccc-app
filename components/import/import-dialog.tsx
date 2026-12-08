@@ -48,7 +48,7 @@ function Step({
         {done ? (
           <HugeiconsIcon
             icon={CheckmarkCircle02Icon}
-            className="size-4 text-emerald-600 dark:text-emerald-400"
+            className="size-4 text-success"
           />
         ) : active ? (
           <HugeiconsIcon
@@ -81,7 +81,7 @@ function PreviewStat({
   alert?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-md border bg-muted/20 px-3 py-2">
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-well px-3 py-2.5">
       <span className="text-xs leading-snug break-words text-muted-foreground">
         {label}
       </span>
@@ -360,20 +360,20 @@ export function ImportDialog({
             </div>
 
             {preview.noPhotoPercent > 10 ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <div className="rounded-xl bg-destructive/8 p-3 text-sm text-destructive">
                 У {Math.round(preview.noPhotoPercent)}% товарів немає придатних
                 фото. Групування за фото буде неефективним, і багато товарів
                 стануть окремими групами.
               </div>
             ) : preview.noPhotoPercent > 0 ? (
-              <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm text-foreground">
+              <div className="rounded-xl bg-primary/8 p-3 text-sm text-foreground">
                 У {Math.round(preview.noPhotoPercent)}% товарів немає придатних
                 фото. Перевірте, чи це очікувано.
               </div>
             ) : null}
 
             {preview.invalidPhotoUrls > 0 ? (
-              <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm text-foreground">
+              <div className="rounded-xl bg-primary/8 p-3 text-sm text-foreground">
                 Знайдено некоректні посилання на фото:{" "}
                 {preview.invalidPhotoUrls}. Такі товари можуть стати окремими
                 групами.
@@ -381,13 +381,13 @@ export function ImportDialog({
             ) : null}
 
             {preview.issues.length > 0 ? (
-              <div className="flex min-w-0 flex-col gap-1.5 rounded-lg border p-3">
+              <div className="flex min-w-0 flex-col gap-1.5 rounded-xl bg-well p-3">
                 <span className="text-xs font-medium">Проблемні товари</span>
                 <div className="flex max-h-48 flex-col overflow-y-auto">
                   {preview.issues.map((issue) => (
                     <div
                       key={`${issue.goodsId}-${issue.reason}`}
-                      className="border-b py-1.5 last:border-b-0"
+                      className="border-b border-hairline py-1.5 last:border-b-0"
                     >
                       <p
                         className="truncate text-xs"
@@ -426,7 +426,7 @@ export function ImportDialog({
           </div>
         ) : stage === "idle" || stage === "error" ? (
           <>
-            <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-well p-3.5 text-sm transition-colors hover:bg-foreground/[0.06]">
               <Checkbox
                 checked={suggestColors}
                 onCheckedChange={(checked) => setSuggestColors(checked === true)}
@@ -462,16 +462,16 @@ export function ImportDialog({
                 const file = event.dataTransfer.files[0];
                 if (file) void handleFile(file);
               }}
-              className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-8 text-center transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 ${
+              className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-[1.5px] border-dashed p-8 text-center transition-colors outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/40 ${
                 isDragging
-                  ? "border-primary bg-accent"
-                  : "border-border hover:border-foreground/30 hover:bg-muted/40"
+                  ? "border-primary bg-primary/5"
+                  : "border-input bg-muted/40 hover:border-primary/50 hover:bg-primary/[0.03]"
               }`}
             >
               <HugeiconsIcon
                 icon={FileImportIcon}
                 strokeWidth={1.5}
-                className="size-8 text-muted-foreground"
+                className="size-9 text-primary"
               />
               <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-medium">Перетягніть CSV сюди</p>
@@ -479,7 +479,7 @@ export function ImportDialog({
                   або натисніть, щоб вибрати файл із папки
                 </p>
               </div>
-              <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-sm font-medium">
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-3 text-sm font-medium shadow-e1 ring-1 ring-hairline">
                 <HugeiconsIcon icon={FileImportIcon} className="size-4" />
                 Вибрати файл
               </span>
@@ -498,7 +498,7 @@ export function ImportDialog({
 
 
             {error ? (
-              <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              <div className="flex flex-col gap-2 rounded-xl bg-destructive/8 px-3.5 py-3 text-sm text-destructive">
                 <span>{error}</span>
                 <Button
                   variant="outline"
@@ -512,7 +512,7 @@ export function ImportDialog({
             ) : null}
           </>
         ) : (
-          <div className="flex flex-col gap-3 rounded-xl border p-5">
+          <div className="flex flex-col gap-3 rounded-2xl bg-well p-5">
             <Step
               label="Групування за фото"
               active={stage === "grouping"}

@@ -865,12 +865,12 @@ export function CategoryApp() {
       {selectedClusterIds.size > 0 && !locked ? (
         <div
           ref={selectionBarRef}
-          className={`fixed right-0 bottom-0 left-0 z-20 border-t bg-background/95 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur supports-backdrop-filter:bg-background/80 ${
+          className={`pointer-events-none fixed right-0 bottom-4 left-0 z-20 px-4 ${
             // Свёрнутый сайдбар на lg скрыт целиком — отступ под него не нужен.
             sidebarCollapsed ? "" : "lg:left-72"
           }`}
         >
-          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-2">
+          <div className="pointer-events-auto mx-auto flex w-full max-w-5xl animate-in flex-wrap items-center gap-2 rounded-2xl bg-popover/85 py-2 pr-2 pl-4 shadow-e4 ring-1 ring-hairline backdrop-blur-xl backdrop-saturate-150 duration-300 ease-spring fade-in-0 slide-in-from-bottom-4">
             <span className="min-w-0 flex-1 text-sm">
               <span className="font-medium">
                 Вибрано {groupsLabel(selectedClusterIds.size)}

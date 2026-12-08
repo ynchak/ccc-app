@@ -92,7 +92,7 @@ export function CategoryImportDialog({
         </DialogHeader>
 
         {busy ? (
-          <div className="flex flex-col gap-2 rounded-xl border p-5">
+          <div className="flex flex-col gap-2 rounded-2xl bg-well p-5">
             <div className="flex items-center gap-2 text-sm font-medium">
               <HugeiconsIcon
                 icon={Loading03Icon}
@@ -131,16 +131,16 @@ export function CategoryImportDialog({
                 const file = event.dataTransfer.files[0];
                 if (file) void handleFile(file);
               }}
-              className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-8 text-center transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 ${
+              className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-[1.5px] border-dashed p-8 text-center transition-colors outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/40 ${
                 isDragging
-                  ? "border-primary bg-accent"
-                  : "border-border hover:border-foreground/30 hover:bg-muted/40"
+                  ? "border-primary bg-primary/5"
+                  : "border-input bg-muted/40 hover:border-primary/50 hover:bg-primary/[0.03]"
               }`}
             >
               <HugeiconsIcon
                 icon={FileImportIcon}
                 strokeWidth={1.5}
-                className="size-8 text-muted-foreground"
+                className="size-9 text-primary"
               />
               <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-medium">Перетягніть CSV сюди</p>
@@ -162,7 +162,7 @@ export function CategoryImportDialog({
             </div>
 
             {error ? (
-              <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              <div className="flex flex-col gap-2 rounded-xl bg-destructive/8 px-3.5 py-3 text-sm text-destructive">
                 <span>{error}</span>
                 <Button
                   variant="outline"

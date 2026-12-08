@@ -137,7 +137,7 @@ export function BulkColorDialog({
             return (
               <div
                 key={row.key || "no-color"}
-                className="grid grid-cols-[1fr_auto_12rem] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/30"
+                className="grid grid-cols-[1fr_auto_12rem] items-center gap-3 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-foreground/[0.04]"
               >
                 <span
                   className={`truncate text-sm ${
@@ -168,7 +168,7 @@ export function BulkColorDialog({
           })}
         </div>
 
-        <div className="flex items-center gap-2 border-t pt-3">
+        <div className="flex items-center gap-2 border-t border-hairline pt-3">
           <span className="text-sm text-muted-foreground">
             {changes.length > 0
               ? `Зміниться: ${productsLabel(changedProducts)}`

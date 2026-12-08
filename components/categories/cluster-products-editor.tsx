@@ -106,7 +106,7 @@ export function ReplaceBar({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
+    <div className="flex flex-col gap-2 rounded-xl bg-well p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           value={value.find}
@@ -196,7 +196,7 @@ function Thumbnail({ product }: { product: Product }) {
     <>
       <button
         type="button"
-        className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/30 disabled:cursor-default"
+        className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-hairline disabled:cursor-default dark:bg-muted"
         onClick={() => setOpen(true)}
         disabled={!url || failed}
         aria-label="Збільшити фото"
@@ -277,7 +277,7 @@ function EditableCell({
         }}
         rows={1}
         aria-label={label}
-        className={`field-sizing-content min-h-8 w-full resize-none rounded-md border px-2 py-1 text-sm leading-snug outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 ${tone}`}
+        className={`field-sizing-content min-h-8 w-full resize-none rounded-lg border px-2 py-1 text-sm leading-snug transition-[border-color,background-color,box-shadow] outline-none focus:border-primary focus:bg-card focus:ring-3 focus:ring-ring/30 ${tone}`}
       />
       {(changed || inPreview) && saved ? (
         <span
@@ -339,9 +339,9 @@ export function ProductsTable({
   };
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-x-auto rounded-xl bg-card shadow-e1 ring-1 ring-hairline">
       <table className="w-full border-collapse text-sm">
-        <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+        <thead className="bg-well text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-8 px-2 py-2">
               <Checkbox
@@ -371,8 +371,8 @@ export function ProductsTable({
             blockColors.size === 1 ? [...blockColors][0] : "";
 
           return (
-            <tbody key={block.key || "no-color"} className="border-t">
-              <tr className="bg-muted/20">
+            <tbody key={block.key || "no-color"} className="border-t border-hairline">
+              <tr className="bg-muted/50">
                 <td className="px-2 py-1.5">
                   <Checkbox
                     checked={blockSelected}
@@ -447,7 +447,7 @@ export function ProductsTable({
                 return (
                   <tr
                     key={product.id}
-                    className={`border-t align-top ${
+                    className={`border-t border-hairline align-top ${
                       selectedIds.has(product.id) ? "bg-primary/5" : ""
                     }`}
                   >

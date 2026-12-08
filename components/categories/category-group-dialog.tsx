@@ -95,7 +95,7 @@ function ModelLinkCard({
         : "код у назві";
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border bg-card p-2.5">
+    <div className="flex flex-col gap-2 rounded-xl bg-card p-3 shadow-e1 ring-1 ring-hairline">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium">
@@ -360,7 +360,7 @@ export function CategoryGroupDialog({
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-end gap-2 rounded-xl bg-well p-3">
               <div className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
                 <span>Категорія для всієї групи</span>
                 <CategoryPicker
@@ -433,7 +433,7 @@ export function CategoryGroupDialog({
             />
 
             {links.length > 0 ? (
-              <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3">
+              <div className="flex flex-col gap-2 rounded-xl bg-well p-3">
                 <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
                   <HugeiconsIcon icon={Link01Icon} className="size-3.5" />
                   Можливо, одна модель — перевірте, що саме об’єднаєте
@@ -454,12 +454,12 @@ export function CategoryGroupDialog({
           </fieldset>
 
           {readOnly ? (
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3 text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3 text-sm text-muted-foreground">
               <HugeiconsIcon icon={SquareLock02Icon} className="size-4" />
               Категорії зафіксовано — файл уже передано в групування.
             </div>
           ) : (
-          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
             <span className="text-sm text-muted-foreground">
               {isDirty
                 ? `Не збережено: ${productsLabel(dirtyCount)}`

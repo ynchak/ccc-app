@@ -39,6 +39,7 @@
   --color-warning: var(--warning);
   --color-success: var(--success);
   --color-hairline: var(--hairline);
+  --color-well: var(--well);
   --shadow-e1: var(--elevation-1);
   --shadow-e2: var(--elevation-2);
   --shadow-e3: var(--elevation-3);
@@ -87,6 +88,8 @@
   --border: oklch(0.915 0.004 264);
   --input: oklch(0.88 0.005 264);
   --hairline: oklch(0.2 0.01 264 / 0.08);
+  /* Утопленная подложка секций внутри карточек и диалогов. */
+  --well: oklch(0.962 0.003 264);
   --ring: oklch(0.57 0.135 255);
   --chart-1: oklch(0.57 0.135 255);
   --chart-2: oklch(0.66 0.1 200);
@@ -138,6 +141,7 @@
   --border: oklch(0.3 0.006 264);
   --input: oklch(0.34 0.007 264);
   --hairline: oklch(1 0 0 / 0.08);
+  --well: oklch(0.275 0.006 264);
   --ring: oklch(0.75 0.1 250);
   --chart-1: oklch(0.75 0.1 250);
   --chart-2: oklch(0.75 0.09 200);

@@ -267,7 +267,7 @@ export function BulkRenameDialog({
               <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />
               Як це працює
             </CollapsibleTrigger>
-            <CollapsibleContent className="mt-2 space-y-2 rounded-lg border bg-muted/50 p-3 text-xs">
+            <CollapsibleContent className="mt-2 space-y-2 rounded-xl bg-well p-3 text-xs">
               <p>
                 Наприклад, у «Жіночих джинсах» знайдіть пошуком «голуб»,
                 виберіть групи й заповніть: Назва RU «Голубые» → «Синие»,
@@ -284,7 +284,7 @@ export function BulkRenameDialog({
             </CollapsibleContent>
           </Collapsible>
 
-          <div className="flex items-center gap-2 border-t pt-3">
+          <div className="flex items-center gap-2 border-t border-hairline pt-3">
             <span className="text-sm text-muted-foreground">
               {affected > 0
                 ? `Разом зміниться: ${productsLabel(affected)}`
