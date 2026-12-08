@@ -69,6 +69,7 @@ import {
 import { matchesGroupQuery } from "@/lib/product";
 import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, Product } from "@/lib/types";
+import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 
 
 function withFilteredClusters(
@@ -157,7 +158,7 @@ export function CategoryApp() {
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const [importOpen, setImportOpen] = useState(false);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [bulkRenameOpen, setBulkRenameOpen] = useState(false);
@@ -570,7 +571,7 @@ export function CategoryApp() {
           datasetName={activeDataset?.name ?? "Категорії"}
           datasetSubtitle={`${categoriesLabel(categories.length)} · ${groupsLabel(counters.clusters)} · ${counters.attention} потребують уваги`}
           onOpenSidebar={() => setSidebarOpen(true)}
-          onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
+          onToggleSidebar={toggleSidebarCollapsed}
           sidebarCollapsed={sidebarCollapsed}
           controls={
             <CategoryHeaderControls

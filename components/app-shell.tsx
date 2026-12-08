@@ -66,6 +66,7 @@ import {
 import { notify } from "@/lib/store/toast-store";
 import type { Group, Product } from "@/lib/types";
 import { UNCATEGORIZED } from "@/lib/product";
+import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 
 /** Зона создания новой группы перетаскиванием. */
 function NewGroupDropZone({
@@ -164,7 +165,7 @@ export function AppShell() {
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const [importOpen, setImportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isCleaningTitles, setIsCleaningTitles] = useState(false);
@@ -625,7 +626,7 @@ export function AppShell() {
               : "Завантажте CSV, щоб почати групування"
           }
           onOpenSidebar={() => setSidebarOpen(true)}
-          onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
+          onToggleSidebar={toggleSidebarCollapsed}
           sidebarCollapsed={sidebarCollapsed}
           controls={
             activeDataset ? (
