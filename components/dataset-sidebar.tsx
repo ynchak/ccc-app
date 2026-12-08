@@ -132,6 +132,7 @@ export function DatasetSidebar({
   collapsed,
   onClose,
   onImport,
+  onHome,
   subtitle,
   listTitle,
   datasets,
@@ -147,6 +148,8 @@ export function DatasetSidebar({
   collapsed: boolean;
   onClose: () => void;
   onImport: () => void;
+  /** Клик по логотипу: возврат на основной экран. */
+  onHome?: () => void;
   /** Подпись под названием сервиса. */
   subtitle: string;
   /** Заголовок списка файлов. */
@@ -187,11 +190,22 @@ export function DatasetSidebar({
         } ${collapsed ? "lg:hidden" : ""}`}
       >
         <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
-          <BrandMark className="size-7" />
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold">Akin</h1>
-            <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onHome?.();
+              onClose();
+            }}
+            disabled={!onHome}
+            title="До групування"
+            className="-m-1.5 flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors outline-none enabled:hover:bg-foreground/[0.05] focus-visible:ring-3 focus-visible:ring-ring/40"
+          >
+            <BrandMark className="size-7" />
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold">Akin</h1>
+              <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+            </div>
+          </button>
           <Button
             variant="ghost"
             size="icon-sm"

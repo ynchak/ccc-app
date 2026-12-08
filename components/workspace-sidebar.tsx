@@ -148,6 +148,7 @@ export function WorkspaceSidebar({
       collapsed={collapsed}
       onClose={onClose}
       onImport={onImport}
+      onHome={() => openWorkspaceMode("grouping")}
       subtitle="підготовка товарів"
       listTitle="Файли"
       datasets={entries.map((entry) => entry.dataset)}
