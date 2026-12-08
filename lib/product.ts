@@ -24,14 +24,16 @@ export function sortProductIds(
 }
 
 /**
- * Совпадает ли товар с поисковым запросом. `query` уже приведён к нижнему
- * регистру и обрезан.
+ * Совпадает ли товар с поисковым запросом: название RU/UA, артикул, ID
+ * или цвет. `query` уже приведён к нижнему регистру и обрезан.
  */
 export function matchesProductQuery(product: Product, query: string): boolean {
   return (
     product.goodsTitle.toLowerCase().includes(query) ||
+    (product.goodsTitleUk ?? "").toLowerCase().includes(query) ||
     product.goodsArticle.toLowerCase().includes(query) ||
-    product.goodsId.toLowerCase().includes(query)
+    product.goodsId.toLowerCase().includes(query) ||
+    (product.color ?? "").toLowerCase().includes(query)
   );
 }
 

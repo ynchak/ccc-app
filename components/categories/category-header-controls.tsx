@@ -117,7 +117,7 @@ export function CategoryHeaderControls({
         <Input
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Пошук категорії, групи, ID або артикулу…"
+          placeholder="Пошук категорії, групи, ID, артикулу або кольору…"
           className={search ? "pr-8 pl-8" : "pl-8"}
         />
         {search ? (

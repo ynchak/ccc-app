@@ -89,6 +89,16 @@ test("matchesGroupQuery: назва, номер, товар (назва/арти
   assert.ok(!matchesGroupQuery(group, "штани", products));
 });
 
+test("matchesGroupQuery: колір і назва UA товару", () => {
+  const products = new Map([
+    [1, product({ id: 1, goodsTitleUk: "Сукня літня", color: "Білий з синім" })],
+  ]);
+  const group = { title: "Сукні", number: 7, productIds: [1] };
+  assert.ok(matchesGroupQuery(group, "з синім", products));
+  assert.ok(matchesGroupQuery(group, "літня", products));
+  assert.ok(!matchesGroupQuery(group, "червоний", products));
+});
+
 test("toggleInSet: додає й прибирає, не змінюючи вихідний Set", () => {
   const original = new Set([1, 2]);
   const added = toggleInSet(original, 3);
