@@ -287,6 +287,13 @@ export function MoveProductsDialog({
     const q = query.trim().toLowerCase();
     return [...groups.values()]
       .filter((group) => group.categoryId === categoryId)
+      // Группа, где уже лежат все выбранные товары, — не цель переноса.
+      .filter(
+        (group) =>
+          !selectedProducts.every((product) =>
+            group.productIds.includes(product.id),
+          ),
+      )
       .filter(
         (group) =>
           !q ||
@@ -294,7 +301,7 @@ export function MoveProductsDialog({
           String(group.number).includes(q),
       )
       .sort((a, b) => compareUk(a.title, b.title));
-  }, [groups, selectedProducts.length, mixedCategories, categoryId, query]);
+  }, [groups, selectedProducts, mixedCategories, categoryId, query]);
 
   // Dev-only предупреждение: если категория выбрана, но групп не найдено,
   // возможно categoryId товара не совпадает с categoryId групп в данных.
