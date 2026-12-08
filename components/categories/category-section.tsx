@@ -39,6 +39,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   onRemoveSelection,
   onGroupPageChange,
   onGroupPageSizeChange,
+  emptyLabel = "У цій категорії поки немає груп.",
 }: {
   section: CategorySection;
   expanded: boolean;
@@ -57,6 +58,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   onRemoveSelection: (clusterIds: number[]) => void;
   onGroupPageChange: (sectionId: string, page: number) => void;
   onGroupPageSizeChange: (sectionId: string, pageSize: PageSize) => void;
+  /** Текст, когда в секции нет групп (например, всё скрыто фильтром). */
+  emptyLabel?: string;
 }) {
   const groupsPage = paginate(section.clusters, groupPage, groupPageSize);
   const visibleClusters = groupsPage.items;
@@ -147,7 +150,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
         <div className="border-t p-3">
           {visibleClusters.length === 0 ? (
             <p className="py-4 text-center text-xs text-muted-foreground">
-              У цій категорії поки немає груп.
+              {emptyLabel}
             </p>
           ) : (
             <>

@@ -94,6 +94,46 @@ function withFilteredClusters(
   };
 }
 
+/**
+ * Группы секции, подходящие под поиск: все, если совпала сама категория.
+ * null — ни категория, ни её группы под поиск не подходят.
+ */
+function searchSectionClusters(
+  section: CategorySection,
+  query: string,
+  products: Map<number, Product>,
+): CategoryCluster[] | null {
+  if (
+    !query ||
+    section.title.toLowerCase().includes(query) ||
+    section.id.toLowerCase().includes(query)
+  ) {
+    return section.clusters;
+  }
+  const matched = section.clusters.filter((cluster) =>
+    matchesGroupQuery(cluster, query, products),
+  );
+  return matched.length > 0 ? matched : null;
+}
+
+function filterByChange(
+  clusters: CategoryCluster[],
+  filter: ChangeFilter,
+  products: Map<number, Product>,
+): CategoryCluster[] {
+  if (filter === "all") return clusters;
+  const wantChanged = filter === "changed";
+  return clusters.filter(
+    (cluster) => isClusterChanged(cluster, products) === wantChanged,
+  );
+}
+
+const CHANGE_FILTER_OPTIONS: { value: ChangeFilter; label: string }[] = [
+  { value: "all", label: "Усі" },
+  { value: "changed", label: "Змінені" },
+  { value: "unchanged", label: "Не змінені" },
+];
+
 /** Экран разнесения товаров по категориям. */
 export function CategoryApp() {
   const router = useRouter();
@@ -335,38 +375,46 @@ export function CategoryApp() {
       : sections;
     if (!query && changeFilter === "all") return base;
     return base.flatMap((section) => {
-      const categoryMatch =
-        !query ||
-        section.title.toLowerCase().includes(query) ||
-        section.id.toLowerCase().includes(query);
-      let matched = categoryMatch
-        ? section.clusters
-        : section.clusters.filter((cluster) =>
-            matchesGroupQuery(cluster, query, products),
-          );
-      if (changeFilter !== "all") {
-        const wantChanged = changeFilter === "changed";
-        matched = matched.filter(
-          (cluster) => isClusterChanged(cluster, products) === wantChanged,
-        );
-        // При фильтре по изменениям пустые категории только мешают.
-        if (matched.length === 0) return [];
-      }
-      if (!categoryMatch && matched.length === 0) return [];
+      const searched = searchSectionClusters(section, query, products);
+      if (!searched) return [];
+      const matched = filterByChange(searched, changeFilter, products);
+      // При фильтре по изменениям пустые категории только мешают.
+      if (changeFilter !== "all" && matched.length === 0) return [];
       return [withFilteredClusters(section, matched, products)];
     });
   }, [sections, query, products, categoryFilter, changeFilter]);
+
+  /**
+   * Страница категории: секция остаётся, даже если фильтр ничего не
+   * оставил, а счётчики фильтра считаются по найденным поиском группам.
+   */
+  const openedPage = useMemo(() => {
+    if (openedCategoryPageId === null) return null;
+    const section = sections.find((item) => item.id === openedCategoryPageId);
+    if (!section) return null;
+    const searched = searchSectionClusters(section, query, products) ?? [];
+    const changed = searched.filter((cluster) =>
+      isClusterChanged(cluster, products),
+    ).length;
+    return {
+      section: withFilteredClusters(
+        section,
+        filterByChange(searched, changeFilter, products),
+        products,
+      ),
+      counts: {
+        all: searched.length,
+        changed,
+        unchanged: searched.length - changed,
+      } satisfies Record<ChangeFilter, number>,
+    };
+  }, [openedCategoryPageId, sections, query, products, changeFilter]);
 
   const categoryPage = useMemo(
     () => paginate(filteredSections, page, pageSize),
     [filteredSections, page, pageSize],
   );
-  const openedPageSection =
-    openedCategoryPageId === null
-      ? null
-      : filteredSections.find(
-          (section) => section.id === openedCategoryPageId,
-        ) ?? null;
+  const openedPageSection = openedPage?.section ?? null;
 
   const selectedClusters = useMemo(
     () =>
@@ -663,6 +711,30 @@ export function CategoryApp() {
                     />
                     До категорій
                   </Button>
+                  {openedPage ? (
+                    <div
+                      className="ml-auto flex items-center gap-0.5 rounded-lg border p-0.5"
+                      role="group"
+                      aria-label="Фільтр груп за змінами"
+                    >
+                      {CHANGE_FILTER_OPTIONS.map((option) => (
+                        <Button
+                          key={option.value}
+                          variant={
+                            changeFilter === option.value ? "secondary" : "ghost"
+                          }
+                          size="sm"
+                          aria-pressed={changeFilter === option.value}
+                          onClick={() => setChangeFilter(option.value)}
+                        >
+                          {option.label}
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {openedPage.counts[option.value]}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
 
                 {openedPageSection ? (
@@ -670,6 +742,11 @@ export function CategoryApp() {
                     section={openedPageSection}
                     expanded
                     pageMode
+                    emptyLabel={
+                      changeFilter !== "all" || query
+                        ? "Немає груп за цим фільтром."
+                        : undefined
+                    }
                     groupPage={
                       groupPages[openedPageSection.id] ?? 1
                     }
