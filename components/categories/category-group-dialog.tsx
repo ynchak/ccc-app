@@ -41,6 +41,7 @@ import {
   countReplaceRule,
   draftEdits,
   draftValues,
+  isDraftChanged,
   withDraftValues,
   withRepeatedEdit,
   withReplaceRule,
@@ -206,7 +207,11 @@ export function CategoryGroupDialog({
   const first = members[0];
   const mixed = categoryCounts.length > 1;
   const selectedCount = selectedIds.size;
-  const dirtyCount = drafts.size;
+  // Черновик с одними пробелами по краям — не изменение: они обрежутся.
+  const dirtyCount = members.filter((product) => {
+    const draft = drafts.get(product.id);
+    return draft !== undefined && isDraftChanged(product, draft);
+  }).length;
   const isDirty = dirtyCount > 0;
   const canDetach = selectedCount > 0 && selectedCount < members.length;
   const target = first ? targetCategoryFor(cluster, first) : null;

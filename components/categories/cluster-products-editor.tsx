@@ -16,6 +16,7 @@ import type { ColorBlock } from "@/lib/category/color-blocks";
 import {
   countRepeatedEdit,
   draftValues,
+  isDraftChanged,
   isFieldChanged,
   savedValues,
   type DraftField,
@@ -411,7 +412,7 @@ export function ProductsTable({
               </tr>
               {block.products.map((product) => {
                 const draft = draftValues(product, drafts);
-                const changed = drafts.has(product.id);
+                const changed = isDraftChanged(product, draft);
                 const cell = (field: DraftField, label: string) => {
                   const titleField =
                     field === "color" ? null : (field as TitleField);

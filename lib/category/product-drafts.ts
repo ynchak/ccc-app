@@ -53,7 +53,8 @@ export function isFieldChanged(
   return draft[field].trim() !== savedValues(product)[field].trim();
 }
 
-function isDraftChanged(product: Product, draft: ProductDraft): boolean {
+/** Есть ли в черновике изменения, которые попадут в сохранение. */
+export function isDraftChanged(product: Product, draft: ProductDraft): boolean {
   return (
     isFieldChanged(product, draft, "goodsTitle") ||
     isFieldChanged(product, draft, "goodsTitleUk") ||
@@ -61,9 +62,23 @@ function isDraftChanged(product: Product, draft: ProductDraft): boolean {
   );
 }
 
+/** Совпадает ли черновик с сохранёнными значениями символ в символ. */
+function isSameAsSaved(product: Product, draft: ProductDraft): boolean {
+  const saved = savedValues(product);
+  return (
+    draft.goodsTitle === saved.goodsTitle &&
+    draft.goodsTitleUk === saved.goodsTitleUk &&
+    draft.color === saved.color
+  );
+}
+
 /**
  * Записывает новые значения товаров в черновик. Товар, который вернулся
  * к сохранённым значениям, из черновика удаляется.
+ *
+ * Сравнение точное, а не по trim: иначе пробел в конце («Білий ») сразу
+ * откатывался бы к сохранённому и дописать слово было бы невозможно.
+ * Пробелы по краям обрезаются при сохранении.
  */
 export function withDraftValues(
   drafts: ProductDrafts,
@@ -72,7 +87,7 @@ export function withDraftValues(
   const next = new Map(drafts);
   for (const { product, values } of updates) {
     const draft = { ...draftValues(product, next), ...values };
-    if (isDraftChanged(product, draft)) next.set(product.id, draft);
+    if (!isSameAsSaved(product, draft)) next.set(product.id, draft);
     else next.delete(product.id);
   }
   return next;

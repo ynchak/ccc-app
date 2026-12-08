@@ -5,6 +5,7 @@ import {
   countRepeatedEdit,
   countReplaceRule,
   draftEdits,
+  isDraftChanged,
   withDraftValues,
   withRepeatedEdit,
   withReplaceRule,
@@ -79,4 +80,28 @@ test("правку одного товару можна повторити на 
   assert.equal(next.get(4)?.goodsTitleUk, "Куртка Бордова - CL1 - L", "UA не зачеплено");
   assert.equal(next.has(5), false);
   assert.equal(countRepeatedEdit(m, next, "goodsTitle", all), 0, "уже повторено");
+});
+
+test("черновик: пробел в конце не откатывается — цвет можно дописать", () => {
+  const white = product(3, "Футболка", "Футболка", "Белый");
+  let drafts = withDraftValues(new Map(), [
+    { product: white, values: { color: "Белый " } },
+  ]);
+  // Набранный пробел остаётся в поле, но изменением ещё не считается.
+  assert.equal(drafts.get(white.id)?.color, "Белый ");
+  assert.equal(isDraftChanged(white, drafts.get(white.id)!), false);
+  assert.deepEqual(draftEdits([white], drafts), []);
+
+  drafts = withDraftValues(drafts, [
+    { product: white, values: { color: "Белый с синим" } },
+  ]);
+  assert.deepEqual(draftEdits([white], drafts), [
+    { productId: white.id, color: "Белый с синим" },
+  ]);
+
+  // Точный возврат к сохранённому убирает черновик.
+  drafts = withDraftValues(drafts, [
+    { product: white, values: { color: "Белый" } },
+  ]);
+  assert.equal(drafts.has(white.id), false);
 });
