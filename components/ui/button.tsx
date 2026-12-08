@@ -7,8 +7,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // Акцентная кнопка с объёмом, как default button в macOS / accent в Fluent:
+        // лёгкий вертикальный градиент, светлый блик по верхней кромке и цветная тень.
         default:
-          "bg-primary text-primary-foreground shadow-e1 hover:bg-primary-hover",
+          "bg-primary bg-[linear-gradient(to_bottom,color-mix(in_oklch,var(--primary),white_14%),var(--primary))] text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.25),inset_0_0_0_1px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.1),0_4px_12px_-4px_color-mix(in_oklch,var(--primary),transparent_45%)] hover:bg-[linear-gradient(to_bottom,color-mix(in_oklch,var(--primary-hover),white_14%),var(--primary-hover))] hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.25),inset_0_0_0_1px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.1),0_6px_16px_-4px_color-mix(in_oklch,var(--primary),transparent_35%)] active:not-aria-[haspopup]:bg-none active:not-aria-[haspopup]:shadow-[inset_0_1px_2px_rgb(0_0_0/0.15)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_1px_2px_rgb(0_0_0/0.3),0_4px_14px_-4px_color-mix(in_oklch,var(--primary),transparent_55%)]",
+        // Тональная: акцентный цвет без заливки — для заметных, но не главных действий.
+        tonal:
+          "bg-primary/10 text-primary hover:bg-primary/15 aria-expanded:bg-primary/15 dark:bg-primary/15 dark:hover:bg-primary/20",
         outline:
           "bg-card text-foreground shadow-e1 ring-1 ring-hairline hover:bg-muted aria-expanded:bg-muted dark:bg-secondary dark:hover:bg-accent dark:aria-expanded:bg-accent",
         secondary:

@@ -335,7 +335,7 @@ export function DatasetSidebar({
         </div>
 
         <div className="mt-auto flex flex-col gap-3 p-3">
-          <Button className="justify-start" onClick={onImport}>
+          <Button variant="tonal" className="h-10 rounded-xl" onClick={onImport}>
             <HugeiconsIcon icon={FileImportIcon} data-icon="inline-start" />
             Завантажити CSV
           </Button>
