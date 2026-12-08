@@ -891,7 +891,7 @@ export function CategoryApp() {
               }}
             >
               <HugeiconsIcon icon={Search01Icon} data-icon="inline-start" />
-              Перейменувати вибрані
+              Назви й колір
             </Button>
             <Button
               variant="outline"

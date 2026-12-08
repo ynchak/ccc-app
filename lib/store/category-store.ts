@@ -107,6 +107,48 @@ export interface ClusterCategoryCount {
   count: number;
 }
 
+/** Поле товара, к которому применяется массовая замена. */
+export type BatchReplaceField = "goodsTitle" | "goodsTitleUk" | "color";
+
+/** Одна пара «найти → заменить» для поля товара. */
+export interface BatchReplaceRule {
+  field: BatchReplaceField;
+  find: string;
+  replace: string;
+}
+
+/**
+ * Готовит правила к применению. Пустые «найти» пропускаются; null —
+ * применять нечего или регулярное выражение некорректно.
+ */
+export function compileBatchRules(
+  rules: BatchReplaceRule[],
+  useRegex: boolean,
+): { field: BatchReplaceField; apply: (value: string) => string }[] | null {
+  const compiled: { field: BatchReplaceField; apply: (value: string) => string }[] = [];
+  for (const rule of rules) {
+    if (!rule.find) continue;
+    if (useRegex) {
+      let regex: RegExp;
+      try {
+        regex = new RegExp(rule.find, "g");
+      } catch {
+        return null;
+      }
+      compiled.push({
+        field: rule.field,
+        apply: (value) => value.replace(regex, rule.replace),
+      });
+    } else {
+      compiled.push({
+        field: rule.field,
+        apply: (value) => value.split(rule.find).join(rule.replace),
+      });
+    }
+  }
+  return compiled.length > 0 ? compiled : null;
+}
+
 /** Что именно изменилось в кластере относительно исходного файла. */
 export type ClusterChangeKind = "category" | "title" | "color" | "regrouped";
 
@@ -435,6 +477,12 @@ interface CategoryState {
    */
   recolorProducts: (
     changes: { productIds: number[]; color: string | null }[],
+  ) => Promise<number>;
+  /** Массовая замена в названиях и цвете товаров выбранных кластеров. */
+  replaceInClustersBatch: (
+    clusterIds: number[],
+    rules: BatchReplaceRule[],
+    options?: { useRegex?: boolean },
   ) => Promise<number>;
   /** Массовая замена подстроки в названиях товаров выбранных кластеров. */
   renameClustersBatch: (
@@ -826,103 +874,89 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
    *
    * Повертає кількість оновлених товарів.
    */
-  async renameClustersBatch(
-    clusterIds,
-    findText,
-    replaceText,
-    options = {},
-  ) {
+  renameClustersBatch(clusterIds, findText, replaceText, options = {}) {
+    const { titleRu = true, titleUk = true, useRegex = false } = options;
+    const rules: BatchReplaceRule[] = [];
+    if (titleRu) rules.push({ field: "goodsTitle", find: findText, replace: replaceText });
+    if (titleUk) rules.push({ field: "goodsTitleUk", find: findText, replace: replaceText });
+    return get().replaceInClustersBatch(clusterIds, rules, { useRegex });
+  },
+
+  /**
+   * Массовая замена в выбранных кластерах: у каждого поля (название RU,
+   * UA, цвет) своя пара «найти → заменить», всё одной операцией и одной
+   * отменой. Правило меняет только товары, где нашёлся его текст.
+   * Названия групп меняются теми же правилами, что и названия товаров.
+   *
+   * Возвращает количество изменённых товаров.
+   */
+  async replaceInClustersBatch(clusterIds, rules, options = {}) {
     const state = get();
     const ids = [...new Set(clusterIds)].filter((id) =>
       state.clusters.has(id),
     );
-    if (ids.length === 0 || !findText) return 0;
+    const replacers = compileBatchRules(rules, options.useRegex ?? false);
+    if (ids.length === 0 || !replacers) return 0;
+    const replaceField = (field: BatchReplaceField, value: string): string =>
+      replacers
+        .filter((rule) => rule.field === field)
+        .reduce((current, rule) => rule.apply(current), value);
+    const hasField = (field: BatchReplaceField) =>
+      replacers.some((rule) => rule.field === field);
 
     const beforeClusters = state.clusters;
     const beforeProducts = state.products;
-
     const nextClusters = new Map(state.clusters);
     const nextProducts = new Map(state.products);
     const updatedProducts: Product[] = [];
-    let updatedCount = 0;
-
-    const { titleRu = true, titleUk = true, useRegex = false } = options;
-
-    let regex: RegExp | null = null;
-    if (useRegex) {
-      try {
-        const re = new RegExp(findText);
-        // Замінюємо всі входження, додаючи прапорець g якщо його немає
-        const flags = re.flags.includes('g') ? re.flags : 'g' + re.flags;
-        regex = new RegExp(re.source, flags);
-      } catch {
-        return 0;
-      }
-    }
-
-    const replace = (value: string): string =>
-      regex
-        ? value.replace(regex, replaceText)
-        : value.split(findText).join(replaceText);
+    const updatedClusters: CategoryCluster[] = [];
 
     for (const clusterId of ids) {
       const cluster = nextClusters.get(clusterId);
       if (!cluster) continue;
 
       let clusterChanged = false;
-
       for (const productId of cluster.productIds) {
         const product = nextProducts.get(productId);
         if (!product) continue;
 
-        const nextTitle =
-          titleRu && product.goodsTitle
-            ? replace(product.goodsTitle)
-            : product.goodsTitle;
-        const nextTitleUk =
-          titleUk && product.goodsTitleUk
-            ? replace(product.goodsTitleUk)
-            : product.goodsTitleUk;
-
-        if (
-          nextTitle === product.goodsTitle &&
-          nextTitleUk === product.goodsTitleUk
-        ) {
-          continue;
-        }
-
-        const updated: Product = {
-          ...product,
-          goodsTitle: nextTitle,
-          goodsTitleUk: nextTitleUk,
+        // В правку идут только поля, где замена что-то нашла: иначе
+        // applyProductEdit обрезал бы пробелы и «менял» чужие товары.
+        const changedValue = (field: BatchReplaceField, value: string) => {
+          if (!hasField(field)) return undefined;
+          const next = replaceField(field, value);
+          return next === value ? undefined : next;
         };
+        const updated = applyProductEdit(product, {
+          productId,
+          goodsTitle: changedValue("goodsTitle", product.goodsTitle),
+          goodsTitleUk: changedValue("goodsTitleUk", product.goodsTitleUk ?? ""),
+          color: changedValue("color", product.color ?? ""),
+        });
+        if (updated === product) continue;
         nextProducts.set(productId, updated);
         updatedProducts.push(updated);
-        updatedCount++;
         clusterChanged = true;
       }
 
-      // Название группы меняется той же заменой, что и названия товаров:
-      // так ручное название группы не теряется, а UA-название не отстаёт.
-      if (clusterChanged) {
-        nextClusters.set(clusterId, {
-          ...cluster,
-          title: titleRu ? replace(cluster.title) : cluster.title,
-          titleUk:
-            titleUk && cluster.titleUk
-              ? replace(cluster.titleUk)
-              : cluster.titleUk,
-          manual: true,
-        });
-      }
+      if (!clusterChanged) continue;
+      const titleUk = cluster.titleUk
+        ? replaceField("goodsTitleUk", cluster.titleUk)
+        : cluster.titleUk;
+      const nextCluster: CategoryCluster = {
+        ...cluster,
+        title: replaceField("goodsTitle", cluster.title).trim() || cluster.title,
+        titleUk,
+        manual: true,
+      };
+      nextClusters.set(clusterId, nextCluster);
+      updatedClusters.push(nextCluster);
     }
 
-    if (updatedCount === 0) return 0;
+    if (updatedProducts.length === 0) return 0;
 
     await putProducts(updatedProducts);
-    await putCategoryClusters([...nextClusters.values()].filter(
-      (c) => ids.includes(c.id),
-    ));
+    await putCategoryClusters(updatedClusters);
 
     set({
       clusters: nextClusters,
@@ -931,12 +965,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       lastSavedAt: Date.now(),
     });
 
-    recordUndo(
-      beforeClusters,
-      "Масове перейменування назв товарів",
-      beforeProducts,
-    );
-    return updatedCount;
+    recordUndo(beforeClusters, "Масова заміна в назвах і кольорах", beforeProducts);
+    return updatedProducts.length;
   },
 
   async moveClustersToCategory(clusterIds, categoryId, categoryTitle) {

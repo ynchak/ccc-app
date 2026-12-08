@@ -139,3 +139,42 @@ test("категории: правки таблицы — одна запись 
   assert.ok(await store().undo());
   assert.deepEqual(snapshot(store().clusters, store().products), initial);
 });
+
+test("категории: заміна в назвах RU/UA і кольорі однією дією, одна відміна", async () => {
+  const { useCategoryStore } = await import("@/lib/store/category-store");
+  const store = () => useCategoryStore.getState();
+
+  await store().importFile("batch-color.csv", SYNTHETIC_CSV);
+  const cluster = [...store().clusters.values()].find(
+    (item) => item.productIds.length >= 2,
+  )!;
+  const [blueId, otherId] = cluster.productIds;
+  const otherBefore = store().products.get(otherId)!;
+
+  // Готовим «голубой» товар рядом с другим, у которого этих слов нет.
+  await store().editClusterProducts(cluster.id, [
+    {
+      productId: blueId,
+      goodsTitle: "Джинсы голубые",
+      goodsTitleUk: "Джинси блакитні",
+      color: "Голубой",
+    },
+  ]);
+
+  const count = await store().replaceInClustersBatch([cluster.id], [
+    { field: "goodsTitle", find: "голубые", replace: "синие" },
+    { field: "goodsTitleUk", find: "блакитні", replace: "сині" },
+    { field: "color", find: "Голубой", replace: "Синий" },
+  ]);
+  assert.equal(count, 1);
+  const blue = store().products.get(blueId)!;
+  assert.equal(blue.goodsTitle, "Джинсы синие");
+  assert.equal(blue.goodsTitleUk, "Джинси сині");
+  assert.equal(blue.color, "Синий");
+  assert.equal(store().products.get(otherId), otherBefore);
+
+  assert.ok(await store().undo());
+  const reverted = store().products.get(blueId)!;
+  assert.equal(reverted.goodsTitle, "Джинсы голубые");
+  assert.equal(reverted.color, "Голубой");
+});
