@@ -226,11 +226,11 @@ export const GroupSection = memo(function GroupSection({
     >
       <Card
         size="sm"
-        className={`gap-0 bg-background py-0 transition-colors ${
-          isDragOver ? "bg-accent/30 ring-2 ring-foreground/30" : ""
+        className={`gap-0 bg-card/60 py-0 shadow-e1 transition-[background-color,box-shadow] dark:bg-card/50 ${
+          isDragOver ? "bg-primary/5 ring-2 ring-primary" : ""
         }`}
       >
-        <CardHeader className="border-b pt-3">
+        <CardHeader className="border-b border-hairline pt-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -261,7 +261,7 @@ export const GroupSection = memo(function GroupSection({
               />
 
               <span
-                className="pointer-events-none shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
+                className="pointer-events-none shrink-0 rounded-full bg-foreground/[0.06] px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums"
                 title="Номер групи"
               >
                 № {group.number}
@@ -306,7 +306,7 @@ export const GroupSection = memo(function GroupSection({
                   title="Натисніть, щоб перейменувати"
                 >
                   <h2
-                    className="truncate text-sm leading-snug font-semibold hover:underline hover:decoration-dotted hover:underline-offset-4"
+                    className="truncate text-[0.9375rem] leading-snug font-semibold tracking-tight hover:underline hover:decoration-dotted hover:underline-offset-4"
                     title={group.title}
                   >
                     {group.title}
@@ -334,7 +334,7 @@ export const GroupSection = memo(function GroupSection({
 
               <HugeiconsIcon
                 icon={ArrowDown01Icon}
-                className={`pointer-events-none size-4 shrink-0 text-muted-foreground transition-transform ${
+                className={`pointer-events-none size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-standard ${
                   isExpanded ? "" : "-rotate-90"
                 }`}
               />
@@ -439,7 +439,7 @@ export const GroupSection = memo(function GroupSection({
                 ))}
               </div>
             ) : (
-              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              <div className="rounded-xl border border-dashed border-input p-6 text-center text-sm text-muted-foreground">
                 Порожня група — перетягніть сюди товари або перейменуйте її.
               </div>
             )}

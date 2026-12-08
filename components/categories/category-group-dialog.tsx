@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Link01Icon, Scissor01Icon } from "@hugeicons/core-free-icons";
+import {
+  Link01Icon,
+  Scissor01Icon,
+  SquareLock02Icon,
+} from "@hugeicons/core-free-icons";
 
 import { CategoryPicker } from "@/components/categories/category-picker";
 import {
@@ -97,11 +101,11 @@ function ModelLinkCard({
           <p className="text-xs font-medium">
             #{link.number} · {link.title}
           </p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="truncate text-xs text-muted-foreground">
             {link.categoryTitle} · {productsLabel(link.productCount)} ·{" "}
             {kindLabel}: {link.key}
           </p>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Після об’єднання: {productsLabel(currentCount + link.productCount)}
           </p>
         </div>
@@ -159,6 +163,7 @@ export function CategoryGroupDialog({
   onSplit,
   onDetach,
   onMerge,
+  readOnly = false,
 }: {
   cluster: CategoryCluster | null;
   products: Map<number, Product>;
@@ -171,6 +176,8 @@ export function CategoryGroupDialog({
   onSplit: () => void;
   onDetach: (productIds: number[]) => void;
   onMerge: (otherClusterId: number) => void;
+  /** Категории зафиксированы: группу можно только смотреть. */
+  readOnly?: boolean;
 }) {
   const members = useMemo(
     () =>
@@ -331,7 +338,11 @@ export function CategoryGroupDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+          {/* fieldset disabled отключает все поля и кнопки разом. */}
+          <fieldset
+            disabled={readOnly}
+            className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
+          >
             <div className="flex flex-wrap items-center gap-1.5">
               {categoryCounts.map((category) => (
                 <Badge
@@ -440,8 +451,14 @@ export function CategoryGroupDialog({
                 ))}
               </div>
             ) : null}
-          </div>
+          </fieldset>
 
+          {readOnly ? (
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3 text-sm text-muted-foreground">
+              <HugeiconsIcon icon={SquareLock02Icon} className="size-4" />
+              Категорії зафіксовано — файл уже передано в групування.
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
             <span className="text-sm text-muted-foreground">
               {isDirty
@@ -467,6 +484,7 @@ export function CategoryGroupDialog({
               </Button>
             </div>
           </div>
+          )}
         </DialogContent>
       </Dialog>
 

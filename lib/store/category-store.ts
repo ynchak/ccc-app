@@ -7,6 +7,7 @@ import { parseCategoryCsv } from "@/lib/csv/import-worker";
 import { groupProducts } from "@/lib/csv/group";
 import { compareCategories } from "@/lib/category/dictionary";
 import { seedCategories } from "@/lib/category/seed";
+import { findLinkedGrouping } from "@/lib/category/flow";
 import {
   addCategoryClusters,
   deleteCategoryClusters,
@@ -413,6 +414,7 @@ export function applyProductEdit(product: Product, edit: ProductEdit): Product {
 function resetState() {
   return {
     activeDatasetId: null,
+    linkedGroupingId: null,
     products: new Map<number, Product>(),
     clusters: new Map<number, CategoryCluster>(),
     selectedClusterIds: new Set<number>(),
@@ -437,6 +439,11 @@ interface CategoryState {
   undoStack: CategoryUndoEntry[];
   isLoading: boolean;
   lastSavedAt: number | null;
+  /**
+   * Группировка, собранная из активного файла. Пока она есть, категории
+   * зафиксированы: правки запрещены, переход открывает её же.
+   */
+  linkedGroupingId: number | null;
 
   init: () => Promise<void>;
   switchDataset: (datasetId: number) => Promise<void>;
@@ -502,6 +509,8 @@ interface CategoryState {
   undo: () => Promise<boolean>;
 
   transitionToGrouping: () => Promise<number | null>;
+  /** Снимает фиксацию: удаляет связанную группировку вместе с её правками. */
+  unlockCategories: () => Promise<boolean>;
 }
 
 export const useCategoryStore = create<CategoryState>((set, get) => {
@@ -541,6 +550,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   undoStack: [],
   isLoading: false,
   lastSavedAt: null,
+  linkedGroupingId: null,
 
   async init() {
     const storedCardSize = await getSetting<number>(CATEGORY_CARD_SIZE_KEY);
@@ -573,9 +583,10 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
     set({ isLoading: true });
     try {
-      const [storedProducts, storedClusters] = await Promise.all([
+      const [storedProducts, storedClusters, allDatasets] = await Promise.all([
         loadProducts(datasetId),
         loadCategoryClusters(datasetId),
+        loadDatasets(),
       ]);
 
       // В файлах, созданных до появления исходной категории, она совпадает
@@ -592,6 +603,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
 
       set({
         activeDatasetId: datasetId,
+        linkedGroupingId:
+          findLinkedGrouping(allDatasets, datasetId)?.id ?? null,
         products: new Map(products.map((product) => [product.id, product])),
         clusters: new Map(
           storedClusters.map((cluster) => [cluster.id, cluster]),
@@ -650,6 +663,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       set({
         datasets,
         activeDatasetId: saved.datasetId,
+        linkedGroupingId: null,
         products: new Map(products.map((product) => [product.id, product])),
         clusters: new Map(clusters.map((cluster) => [cluster.id, cluster])),
         selectedClusterIds: new Set(),
@@ -668,6 +682,9 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async removeDataset(datasetId) {
+    // Группировка из этого файла — его второй шаг: удаляется вместе с ним.
+    const linked = findLinkedGrouping(await loadDatasets(), datasetId);
+    if (linked) await dbDeleteDataset(linked.id);
     const state = get();
     const datasets = state.datasets.filter((dataset) => dataset.id !== datasetId);
     const wasActive = state.activeDatasetId === datasetId;
@@ -763,6 +780,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async setClusterTarget(clusterId, categoryId, categoryTitle) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return false;
     const state = get();
     const before = state.clusters;
     const cluster = state.clusters.get(clusterId);
@@ -786,6 +805,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async editClusterProducts(clusterId, edits) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return 0;
     const state = get();
     const cluster = state.clusters.get(clusterId);
     if (!cluster) return 0;
@@ -842,6 +863,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async recolorProducts(changes) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return 0;
     const state = get();
     const nextProducts = new Map(state.products);
     const updatedProducts: Product[] = [];
@@ -891,6 +914,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
    * Возвращает количество изменённых товаров.
    */
   async replaceInClustersBatch(clusterIds, rules, options = {}) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return 0;
     const state = get();
     const ids = [...new Set(clusterIds)].filter((id) =>
       state.clusters.has(id),
@@ -970,6 +995,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async moveClustersToCategory(clusterIds, categoryId, categoryTitle) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return 0;
     const state = get();
     const ids = [...new Set(clusterIds)].filter((id) => state.clusters.has(id));
     if (ids.length === 0 || !categoryId) return 0;
@@ -1002,6 +1029,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async splitClusterByCategory(clusterId) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return false;
     const state = get();
     const before = state.clusters;
     const cluster = state.clusters.get(clusterId);
@@ -1064,6 +1093,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async detachProducts(clusterId, productIds) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return false;
     const state = get();
     const before = state.clusters;
     const cluster = state.clusters.get(clusterId);
@@ -1143,6 +1174,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async mergeClusters(firstId, secondId) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return false;
     if (firstId === secondId) return false;
     const state = get();
     const before = state.clusters;
@@ -1199,6 +1232,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async undo() {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return false;
     const state = get();
     const entry = state.undoStack[state.undoStack.length - 1];
     if (!entry || entry.datasetId !== state.activeDatasetId) return false;
@@ -1243,6 +1278,12 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         ? null
         : state.datasets.find((item) => item.id === state.activeDatasetId);
     if (!dataset) return null;
+
+    // Группировка уже собрана — открываем её, а не создаём копию.
+    if (state.linkedGroupingId !== null) {
+      await setSetting(GROUPING_ACTIVE_DATASET_KEY, state.linkedGroupingId);
+      return state.linkedGroupingId;
+    }
 
     set({ isLoading: true });
     try {
@@ -1294,8 +1335,29 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         groups,
       );
       await setSetting(GROUPING_ACTIVE_DATASET_KEY, saved.datasetId);
+      set({
+        linkedGroupingId: saved.datasetId,
+        selectedClusterIds: new Set(),
+        undoStack: [],
+      });
 
       return saved.datasetId;
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  async unlockCategories() {
+    const groupingId = get().linkedGroupingId;
+    if (groupingId === null) return false;
+    set({ isLoading: true });
+    try {
+      await dbDeleteDataset(groupingId);
+      if ((await getSetting<number>(GROUPING_ACTIVE_DATASET_KEY)) === groupingId) {
+        await setSetting(GROUPING_ACTIVE_DATASET_KEY, null);
+      }
+      set({ linkedGroupingId: null });
+      return true;
     } finally {
       set({ isLoading: false });
     }

@@ -50,7 +50,7 @@ function Values({ label, values }: { label: string; values: string[] }) {
   if (values.length === 0) return null;
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] text-muted-foreground uppercase tracking-wide">
+      <dt className="text-xs text-muted-foreground uppercase tracking-wide">
         {label}
       </dt>
       <dd className="break-words text-sm">{values.join(", ")}</dd>
@@ -126,7 +126,7 @@ function ProductPreview({
         )}
 
         {product.images.length > 1 ? (
-          <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded-full border border-border/60 bg-background/95 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded-full border border-border/60 bg-background/95 px-1.5 py-0.5 text-xs text-muted-foreground">
             {product.images.length} фото
           </span>
         ) : null}
@@ -134,7 +134,7 @@ function ProductPreview({
 
       <p
         className={`line-clamp-2 leading-snug font-medium break-words ${
-          featured ? "text-sm" : "text-[11px]"
+          featured ? "text-sm" : "text-xs"
         }`}
         title={product.title}
       >
@@ -144,7 +144,7 @@ function ProductPreview({
       {product.size || product.color ? (
         <div
           className={`flex flex-wrap gap-1 text-muted-foreground ${
-            featured ? "text-[11px]" : "text-[10px]"
+            featured ? "text-xs" : "text-xs"
           }`}
         >
           {product.size ? (
@@ -201,7 +201,7 @@ function GroupSide({ side }: { side: ComparisonSide }) {
   return (
     <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
       <div className="flex min-w-0 items-start gap-2">
-        <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">
+        <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-xs text-muted-foreground">
           № {side.number}
         </span>
         <div className="min-w-0 flex-1">
@@ -297,7 +297,7 @@ function Evidence({ comparison }: { comparison: GroupComparison }) {
               <Badge
                 key={value}
                 variant="secondary"
-                className="text-[11px] font-normal"
+                className="text-xs font-normal"
               >
                 {value}
               </Badge>
@@ -318,7 +318,7 @@ function Evidence({ comparison }: { comparison: GroupComparison }) {
               <Badge
                 key={value}
                 variant="outline"
-                className="text-[11px] font-normal text-muted-foreground"
+                className="text-xs font-normal text-muted-foreground"
               >
                 {value}
               </Badge>

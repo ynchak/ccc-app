@@ -1,13 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   CheckmarkCircle02Icon,
   FileImportIcon,
   Loading03Icon,
-  TagsIcon,
 } from "@hugeicons/core-free-icons";
 
 import { Button } from "@/components/ui/button";
@@ -84,7 +82,7 @@ function PreviewStat({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border bg-muted/20 px-3 py-2">
-      <span className="text-[11px] leading-snug break-words text-muted-foreground">
+      <span className="text-xs leading-snug break-words text-muted-foreground">
         {label}
       </span>
       <span
@@ -397,7 +395,7 @@ export function ImportDialog({
                       >
                         {issue.title}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {issueLabel(issue.reason)} · ID {issue.goodsId} · фото:{" "}
                         {issue.imageCount}
                       </p>
@@ -498,13 +496,6 @@ export function ImportDialog({
               />
             </div>
 
-            <Link
-              href="/categories"
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-muted/40 hover:text-foreground"
-            >
-              <HugeiconsIcon icon={TagsIcon} className="size-3.5" />
-              Спочатку виправити категорії
-            </Link>
 
             {error ? (
               <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

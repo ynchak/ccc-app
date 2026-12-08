@@ -80,7 +80,7 @@ export function CategoryPicker({
         >
           <PopoverPrimitive.Popup
             data-slot="category-picker"
-            className="w-(--anchor-width) min-w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-popover p-2 text-popover-foreground shadow-[0_2px_8px_rgba(0,0,0,0.04)] ring-1 ring-border/80 outline-none"
+            className="w-(--anchor-width) min-w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-popover p-2 text-popover-foreground shadow-e4 ring-1 ring-hairline outline-none"
           >
             <div className="relative mb-2">
               <HugeiconsIcon
@@ -136,7 +136,7 @@ export function CategoryPicker({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{category.title}</span>
                         {category.id ? (
-                          <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground">
                             {category.id}
                           </span>
                         ) : null}

@@ -3,54 +3,79 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
-  Cancel01Icon,
   Delete02Icon,
   Download01Icon,
   FileImportIcon,
   FilterIcon,
   GroupLayersIcon,
-  Search01Icon,
-  Tick02Icon,
+  MoreHorizontalIcon,
+  UnfoldLessIcon,
+  UnfoldMoreIcon,
   Undo02Icon,
 } from "@hugeicons/core-free-icons";
 
+import { MetaDot } from "@/components/app-header";
 import { CardSizeMenu } from "@/components/groups/card-size-menu";
+import { MenuCheck, ToolbarMenuButton } from "@/components/groups/group-toolbar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { CardWidth } from "@/lib/card-size";
+import { categoriesLabel, groupsLabel, productsLabel } from "@/lib/plural";
 import type { ChangeFilter } from "@/lib/store/category-view-store";
 import type { CategoryRef } from "@/lib/types";
 
-function MenuCheck({ checked }: { checked: boolean }) {
+const CHANGE_FILTER_OPTIONS: { value: ChangeFilter; label: string }[] = [
+  { value: "all", label: "Усі" },
+  { value: "changed", label: "Змінені" },
+  { value: "unchanged", label: "Не змінені" },
+];
+
+/** Сводка файла категорий под названием в хедере. */
+export function CategoryHeaderMeta({
+  categories,
+  clusters,
+  products,
+  attention,
+}: {
+  categories: number;
+  clusters: number;
+  products: number;
+  attention: number;
+}) {
   return (
-    <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-      {checked ? (
-        <HugeiconsIcon icon={Tick02Icon} className="size-3.5" />
+    <>
+      <span className="truncate">
+        {categoriesLabel(categories)} · {groupsLabel(clusters)} ·{" "}
+        {productsLabel(products)}
+      </span>
+      {attention > 0 ? (
+        <span className="inline-flex shrink-0 items-center gap-1.5">
+          <MetaDot />
+          <span className="font-medium text-destructive">
+            {attention} потребують уваги
+          </span>
+        </span>
       ) : null}
-    </span>
+    </>
   );
 }
 
-const CHANGE_FILTER_LABELS: Record<ChangeFilter, string> = {
-  all: "Усі групи",
-  changed: "Змінені",
-  unchanged: "Не змінені",
-};
-
-/** Контролы хедера для потока категорий. */
-export function CategoryHeaderControls({
-  search,
-  onSearchChange,
-  cardSize,
-  onCardSizeChange,
+/**
+ * Действия над файлом категорий (первая строка хедера). Главное действие —
+ * переход к группировке; экспорт изменений — второстепенное.
+ */
+export function CategoryHeaderActions({
+  hasDataset,
   onImport,
   onAddCategory,
   onExport,
@@ -58,23 +83,16 @@ export function CategoryHeaderControls({
   isExporting,
   onTransition,
   isTransitioning,
+  locked,
   onUndo,
   canUndo,
   isUndoing,
   onClearUserCategories,
   canClearUserCategories,
-  categories,
-  categoryFilter,
-  onCategoryFilterChange,
-  changeFilter,
-  onChangeFilterChange,
-  changedClusters,
-  totalClusters,
 }: {
-  search: string;
-  onSearchChange: (value: string) => void;
-  cardSize: CardWidth;
-  onCardSizeChange: (value: CardWidth) => void;
+  hasDataset: boolean;
+  /** Файл уже передан в группировку — переход открывает её. */
+  locked: boolean;
   onImport: () => void;
   onAddCategory: () => void;
   onExport: () => void;
@@ -87,20 +105,115 @@ export function CategoryHeaderControls({
   isUndoing: boolean;
   onClearUserCategories: () => void;
   canClearUserCategories: boolean;
+}) {
+  return (
+    <>
+      {hasDataset && !locked ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onUndo}
+          disabled={!canUndo || isUndoing}
+          aria-label="Скасувати дію"
+          title={isUndoing ? "Скасування…" : "Скасувати дію (Ctrl+Z)"}
+        >
+          <HugeiconsIcon icon={Undo02Icon} />
+        </Button>
+      ) : null}
+
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="ghost" size="icon" aria-label="Інші дії" />
+          }
+        >
+          <HugeiconsIcon icon={MoreHorizontalIcon} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-60">
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={onImport}>
+              <HugeiconsIcon icon={FileImportIcon} data-icon="inline-start" />
+              Завантажити CSV
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Довідник категорій</DropdownMenuLabel>
+            <DropdownMenuItem onClick={onAddCategory}>
+              <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+              Додати категорію
+            </DropdownMenuItem>
+            {canClearUserCategories ? (
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={onClearUserCategories}
+              >
+                <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
+                Очистити додані мною
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {hasDataset ? (
+        <Button
+          variant="secondary"
+          onClick={onExport}
+          disabled={!canExport || isExporting}
+          className="ml-1"
+          title="Вивантажити змінені товари у XLSX"
+        >
+          <HugeiconsIcon icon={Download01Icon} data-icon="inline-start" />
+          <span className="hidden sm:inline">
+            {isExporting ? "Експорт…" : "Експорт змін"}
+          </span>
+        </Button>
+      ) : null}
+
+      <Button onClick={onTransition} disabled={isTransitioning}>
+        <HugeiconsIcon icon={GroupLayersIcon} data-icon="inline-start" />
+        {isTransitioning
+          ? "Перехід…"
+          : locked
+            ? "Відкрити групування"
+            : "До групування"}
+      </Button>
+    </>
+  );
+}
+
+/** Панель вида для потока категорий (вторая строка хедера). */
+export function CategoryViewToolbar({
+  search,
+  onSearchChange,
+  cardSize,
+  onCardSizeChange,
+  categories,
+  categoryFilter,
+  onCategoryFilterChange,
+  changeFilter,
+  onChangeFilterChange,
+  changeCounts,
+  onExpandAll,
+  onCollapseAll,
+  showSectionControls,
+}: {
+  search: string;
+  onSearchChange: (value: string) => void;
+  cardSize: CardWidth;
+  onCardSizeChange: (value: CardWidth) => void;
   categories: (CategoryRef & { count?: number })[];
   categoryFilter: string | null;
   onCategoryFilterChange: (value: string | null) => void;
   changeFilter: ChangeFilter;
   onChangeFilterChange: (value: ChangeFilter) => void;
-  changedClusters: number;
-  totalClusters: number;
+  changeCounts: Record<ChangeFilter, number>;
+  onExpandAll: () => void;
+  onCollapseAll: () => void;
+  /** Разворачивать/сворачивать имеет смысл только в списке категорий. */
+  showSectionControls: boolean;
 }) {
-  const changeCounts: Record<ChangeFilter, number> = {
-    all: totalClusters,
-    changed: changedClusters,
-    unchanged: totalClusters - changedClusters,
-  };
-  const filterActive = categoryFilter !== null || changeFilter !== "all";
   const categoryTitle =
     categoryFilter === null
       ? "Усі категорії"
@@ -108,137 +221,95 @@ export function CategoryHeaderControls({
           ?.title ?? categoryFilter);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative min-w-40 flex-1">
-        <HugeiconsIcon
-          icon={Search01Icon}
-          className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Пошук категорії, групи, ID, артикулу або кольору…"
-          className={search ? "pr-8 pl-8" : "pl-8"}
-        />
-        {search ? (
-          <button
-            type="button"
-            onClick={() => onSearchChange("")}
-            aria-label="Очистити пошук"
-            title="Очистити пошук"
-            className="absolute top-1/2 right-2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <SegmentedControl
+        size="sm"
+        label="Фільтр груп за змінами"
+        value={changeFilter}
+        onChange={onChangeFilterChange}
+        options={CHANGE_FILTER_OPTIONS.map((option) => ({
+          ...option,
+          count: changeCounts[option.value],
+        }))}
+      />
 
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant={filterActive ? "secondary" : "outline"}
-              size="icon"
-              aria-label="Фільтр груп"
-              title={`${categoryTitle} · ${CHANGE_FILTER_LABELS[changeFilter]}`}
-            />
-          }
-        >
-          <HugeiconsIcon icon={FilterIcon} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56 max-w-80">
-          <DropdownMenuGroup>
-            {(Object.keys(CHANGE_FILTER_LABELS) as ChangeFilter[]).map(
-              (value) => (
-                <DropdownMenuItem
-                  key={value}
-                  onClick={() => onChangeFilterChange(value)}
-                >
-                  <MenuCheck checked={changeFilter === value} />
-                  <span className="truncate">{CHANGE_FILTER_LABELS[value]}</span>
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {changeCounts[value]}
-                  </span>
-                </DropdownMenuItem>
-              ),
-            )}
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => onCategoryFilterChange(null)}>
-              <MenuCheck checked={categoryFilter === null} />
-              <span className="truncate">Усі категорії</span>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {categories.map((category) => (
-              <DropdownMenuItem
-                key={category.id || "no-category"}
-                onClick={() => onCategoryFilterChange(category.id)}
-              >
-                <MenuCheck checked={categoryFilter === category.id} />
-                <span className="min-w-0 truncate" title={category.title}>
-                  {category.title}
-                </span>
-                {category.count !== undefined ? (
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {category.count}
-                  </span>
-                ) : null}
+      <SearchField
+        className="max-w-md min-w-48 flex-1"
+        value={search}
+        hasValue={Boolean(search)}
+        onClear={() => onSearchChange("")}
+        onChange={(event) => onSearchChange(event.target.value)}
+        placeholder="Пошук категорії, групи, ID, артикулу або кольору"
+        aria-label="Пошук"
+      />
+
+      <div className="ml-auto flex items-center gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <ToolbarMenuButton
+                icon={FilterIcon}
+                label={categoryTitle}
+                active={categoryFilter !== null}
+                aria-label={`Категорія: ${categoryTitle}`}
+              />
+            }
+          />
+          <DropdownMenuContent align="end" className="max-w-80 min-w-56">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Категорія</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => onCategoryFilterChange(null)}>
+                <MenuCheck checked={categoryFilter === null} />
+                <span className="truncate">Усі категорії</span>
               </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {categories.map((category) => (
+                <DropdownMenuItem
+                  key={category.id || "no-category"}
+                  onClick={() => onCategoryFilterChange(category.id)}
+                >
+                  <MenuCheck checked={categoryFilter === category.id} />
+                  <span className="min-w-0 truncate" title={category.title}>
+                    {category.title}
+                  </span>
+                  {category.count !== undefined ? (
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {category.count}
+                    </span>
+                  ) : null}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
-      <CardSizeMenu value={cardSize} onChange={onCardSizeChange} />
+        {showSectionControls ? (
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onExpandAll}
+              aria-label="Розгорнути всі категорії"
+              title="Розгорнути всі"
+            >
+              <HugeiconsIcon icon={UnfoldMoreIcon} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onCollapseAll}
+              aria-label="Згорнути всі категорії"
+              title="Згорнути всі"
+            >
+              <HugeiconsIcon icon={UnfoldLessIcon} />
+            </Button>
+          </>
+        ) : null}
 
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={onImport}
-        aria-label="Завантажити CSV"
-        title="Завантажити CSV"
-      >
-        <HugeiconsIcon icon={FileImportIcon} />
-      </Button>
-
-      <Button
-        variant="outline"
-        onClick={onAddCategory}
-        title="Додати категорію в спільний довідник сервісу"
-      >
-        <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
-        Категорія
-      </Button>
-
-      {canClearUserCategories ? (
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onClearUserCategories}
-          title="Очистити додані вами категорії"
-          aria-label="Очистити додані вами категорії"
-        >
-          <HugeiconsIcon icon={Delete02Icon} className="size-4" />
-        </Button>
-      ) : null}
-
-      <Button variant="outline" onClick={onUndo} disabled={!canUndo || isUndoing}>
-        <HugeiconsIcon icon={Undo02Icon} data-icon="inline-start" />
-        {isUndoing ? "Скасування…" : "Скасувати"}
-      </Button>
-
-      <Button variant="outline" onClick={onExport} disabled={!canExport || isExporting}>
-        <HugeiconsIcon icon={Download01Icon} data-icon="inline-start" />
-        {isExporting ? "Експорт…" : "Експорт змін"}
-      </Button>
-
-      <Button onClick={onTransition} disabled={isTransitioning}>
-        <HugeiconsIcon icon={GroupLayersIcon} data-icon="inline-start" />
-        {isTransitioning ? "Перехід…" : "До групування"}
-      </Button>
+        <CardSizeMenu value={cardSize} onChange={onCardSizeChange} />
+      </div>
     </div>
   );
 }

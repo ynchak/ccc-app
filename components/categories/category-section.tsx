@@ -99,7 +99,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             >
               {section.title}
             </span>
-            <span className="block truncate text-[11px] text-muted-foreground">
+            <span className="block truncate text-xs text-muted-foreground">
               {groupsLabel(section.groupCount)} ·{" "}
               {productsLabel(section.productCount)}
               {!section.isAttention && section.id ? ` · ${section.id}` : ""}
@@ -112,8 +112,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
           ) : null}
           {section.changedCount > 0 ? (
             <Badge
-              variant="outline"
-              className="border-primary/30 bg-primary/10 text-foreground"
+              variant="secondary"
+              className="bg-primary/10 text-primary"
               title="Групи, змінені відносно файлу"
             >
               {section.changedCount} змінено з {section.groupCount}

@@ -9,18 +9,23 @@ import {
   useState,
   type DragEvent,
 } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
-  CheckmarkCircleIcon,
   FileImportIcon,
   GroupLayersIcon,
-  TagsIcon,
 } from "@hugeicons/core-free-icons";
 
 import { AppHeader } from "@/components/app-header";
-import { AppSidebar } from "@/components/app-sidebar";
+import { FlowSteps } from "@/components/flow-steps";
+import {
+  ImportChooser,
+  type ImportMode,
+  usePendingImport,
+} from "@/components/import/import-chooser";
+import { WorkspaceSidebar } from "@/components/workspace-sidebar";
+import { useFilesStore } from "@/lib/store/files-store";
 import {
   MergeGroupsDialog,
   MoveProductsDialog,
@@ -29,7 +34,12 @@ import { GroupSection } from "@/components/groups/group-section";
 import { MergeSuggestionsDialog } from "@/components/groups/merge-suggestions-dialog";
 import { GroupPagination } from "@/components/groups/group-pagination";
 import { ProductSelectionBar } from "@/components/groups/product-selection-bar";
-import { GroupFilterBar, GroupHeaderControls } from "@/components/groups/group-toolbar";
+import {
+  GroupHeaderActions,
+  GroupHeaderMeta,
+  GroupSelectionRow,
+  GroupViewToolbar,
+} from "@/components/groups/group-toolbar";
 import { ProductDetailsDialog } from "@/components/groups/product-details-dialog";
 import { ImportDialog } from "@/components/import/import-dialog";
 import { Toaster } from "@/components/toaster";
@@ -43,7 +53,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -56,7 +66,7 @@ import { formatUsd } from "@/lib/ai-cost";
 import { MAX_AI_CLEANUP_RUNS } from "@/lib/ai-limits";
 import { exportUnifiedXlsx } from "@/lib/export/unified-xlsx";
 import { paginate } from "@/lib/pagination";
-import { groupsLabel, productsLabel } from "@/lib/plural";
+import { groupsLabel } from "@/lib/plural";
 import {
   filterVisibleGroups,
   findGroupIndexByNumber,
@@ -67,6 +77,8 @@ import { notify } from "@/lib/store/toast-store";
 import type { Group, Product } from "@/lib/types";
 import { UNCATEGORIZED } from "@/lib/product";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
+import { setSetting } from "@/lib/db/idb";
+import { CATEGORY_ACTIVE_DATASET_KEY } from "@/lib/settings-keys";
 
 /** Зона создания новой группы перетаскиванием. */
 function NewGroupDropZone({
@@ -125,6 +137,7 @@ interface SearchOrigin {
  * Основной экран приложения.
  */
 export function AppShell() {
+  const router = useRouter();
   const init = useAppStore((s) => s.init);
   const datasets = useAppStore((s) => s.datasets);
   const activeDatasetId = useAppStore((s) => s.activeDatasetId);
@@ -166,7 +179,15 @@ export function AppShell() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
-  const [importOpen, setImportOpen] = useState(false);
+  const [importOpenLocal, setImportOpenLocal] = useState(false);
+  // Окно импорта могли запросить со страницы другого режима.
+  const importRequested = usePendingImport((s) => s.mode === "grouping");
+  const importOpen = importOpenLocal || importRequested;
+  const setImportOpen = (open: boolean) => {
+    if (!open) usePendingImport.getState().clear();
+    setImportOpenLocal(open);
+  };
+  const [chooserOpen, setChooserOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isCleaningTitles, setIsCleaningTitles] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -410,6 +431,11 @@ export function AppShell() {
   );
 
   const activeDataset = datasets.find((d) => d.id === activeDatasetId) ?? null;
+  const sourceDataset = useFilesStore((s) =>
+    activeDataset?.sourceDatasetId === undefined
+      ? null
+      : (s.datasets.find((d) => d.id === activeDataset.sourceDatasetId) ?? null),
+  );
   const cleanupRunsUsed = activeDataset?.aiCleanupRuns ?? 0;
   const cleanupRunsLeft = Math.max(
     0,
@@ -596,6 +622,22 @@ export function AppShell() {
     notify("Товари згруповано", "success");
   };
 
+  const handleChooseImport = (mode: ImportMode) => {
+    setChooserOpen(false);
+    if (mode === "grouping") setImportOpen(true);
+    else {
+      usePendingImport.getState().request("categories");
+      router.push("/categories");
+    }
+  };
+
+
+  /** Возврат к файлу категорий, из которого собрана эта группировка. */
+  const openSourceCategories = async (sourceDatasetId: number) => {
+    await setSetting(CATEGORY_ACTIVE_DATASET_KEY, sourceDatasetId);
+    router.push("/categories");
+  };
+
   const handleMergeGroup = useCallback((target: Group) => {
     setMergeGroupIds([target.id]);
   }, []);
@@ -606,31 +648,44 @@ export function AppShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <AppSidebar
+      <WorkspaceSidebar
+        mode="grouping"
         open={sidebarOpen}
         collapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
-        onImport={() => setImportOpen(true)}
+        onImport={() => setChooserOpen(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader
-          datasetName={activeDataset?.name ?? "Файл не завантажено"}
-          datasetSubtitle={
-            activeDataset
-              ? `${productsLabel(products.size)} · ${groupsLabel(groups.size)}${
-                  activeDataset.flow === "categories"
-                    ? " · після категорій"
-                    : ""
-                }`
-              : "Завантажте CSV, щоб почати групування"
+          title={
+            // Группировка из категорий — второй шаг того же файла: его имя.
+            sourceDataset?.name ?? activeDataset?.name ?? "Файл не завантажено"
+          }
+          meta={
+            activeDataset ? (
+              <GroupHeaderMeta saved={Boolean(lastSavedAt)} />
+            ) : (
+              "Завантажте CSV, щоб почати групування"
+            )
           }
           onOpenSidebar={() => setSidebarOpen(true)}
           onToggleSidebar={toggleSidebarCollapsed}
           sidebarCollapsed={sidebarCollapsed}
-          controls={
+          steps={
+            activeDataset?.sourceDatasetId !== undefined ? (
+              <FlowSteps
+                current="grouping"
+                groupingReady
+                onOpenCategories={() =>
+                  void openSourceCategories(activeDataset.sourceDatasetId!)
+                }
+              />
+            ) : undefined
+          }
+          actions={
             activeDataset ? (
-              <GroupHeaderControls
+              <GroupHeaderActions
                 onExport={handleExport}
                 isExporting={isExporting}
                 onUndo={handleUndo}
@@ -639,57 +694,21 @@ export function AppShell() {
                 isCleaning={isCleaningTitles}
                 cleanupRunsLeft={cleanupRunsLeft}
                 cleanupLimitReached={cleanupLimitReached}
+                aiCostUsd={activeDataset.aiCostUsd ?? 0}
                 suggestionCount={mergeSuggestions.length}
                 onOpenSuggestions={() => setSuggestionsOpen(true)}
-                onSearchChange={handleSearchChange}
+                onImport={() => setChooserOpen(true)}
               />
             ) : undefined
           }
-          trailing={
-            <>
-              {lastSavedAt ? (
-                <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex">
-                  <HugeiconsIcon
-                    icon={CheckmarkCircleIcon}
-                    className="size-3.5"
-                  />
-                  Збережено
-                </span>
-              ) : null}
-              {activeDataset?.aiCostUsd && activeDataset.aiCostUsd > 0 ? (
-                <span
-                  className="hidden rounded-md border px-1.5 py-0.5 text-[11px] text-muted-foreground sm:inline-flex"
-                  title="Витрати на запити ШІ для цього файлу"
-                >
-                  AI {formatUsd(activeDataset.aiCostUsd)}
-                </span>
-              ) : null}
-              {activeDataset?.flow === "categories" ? (
-                <Link
-                  href="/categories"
-                  className={buttonVariants({
-                    variant: "outline",
-                    size: "sm",
-                  })}
-                >
-                  <HugeiconsIcon icon={TagsIcon} data-icon="inline-start" />
-                  Категорії
-                </Link>
-              ) : null}
-              <Button
-                variant="outline"
-                size="sm"
-                className="lg:hidden"
-                onClick={() => setImportOpen(true)}
-              >
-                <HugeiconsIcon icon={FileImportIcon} data-icon="inline-start" />
-                CSV
-              </Button>
-            </>
-          }
-          subheader={
+          toolbar={
             activeDataset ? (
-              <GroupFilterBar
+              <GroupViewToolbar onSearchChange={handleSearchChange} />
+            ) : undefined
+          }
+          below={
+            activeDataset ? (
+              <GroupSelectionRow
                 onMergeSelected={() => {
                   const ids = [...useAppStore.getState().selectedGroupIds];
                   if (ids.length < 2) return;
@@ -703,7 +722,7 @@ export function AppShell() {
         <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1440px] px-4 py-4">
             {!activeDataset ? (
-              <Empty className="border">
+              <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <HugeiconsIcon icon={FileImportIcon} />
@@ -716,7 +735,7 @@ export function AppShell() {
                     можна редагувати вручну та експортувати в XLSX.
                   </EmptyDescription>
                 </EmptyHeader>
-                <Button onClick={() => setImportOpen(true)}>
+                <Button onClick={() => setChooserOpen(true)}>
                   <HugeiconsIcon
                     icon={FileImportIcon}
                     data-icon="inline-start"
@@ -725,7 +744,7 @@ export function AppShell() {
                 </Button>
               </Empty>
             ) : visibleGroups.length === 0 ? (
-              <Empty className="border">
+              <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <HugeiconsIcon icon={GroupLayersIcon} />
@@ -808,6 +827,12 @@ export function AppShell() {
           </div>
         </main>
       </div>
+
+      <ImportChooser
+        open={chooserOpen}
+        onOpenChange={setChooserOpen}
+        onChoose={handleChooseImport}
+      />
 
       <ImportDialog
         open={importOpen}
@@ -914,7 +939,7 @@ export function AppShell() {
       </AlertDialog>
 
       {isLoading ? (
-        <div className="pointer-events-none fixed right-4 bottom-4 rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground shadow-sm">
+        <div className="pointer-events-none fixed right-4 bottom-4 rounded-2xl bg-popover/85 px-3.5 py-2 text-sm text-muted-foreground shadow-e4 ring-1 ring-hairline backdrop-blur-xl">
           Обробка…
         </div>
       ) : null}

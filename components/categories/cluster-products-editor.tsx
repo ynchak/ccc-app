@@ -258,7 +258,7 @@ function EditableCell({
   const changed = isFieldChanged(product, draft, field);
   const inPreview = previewValue !== null;
   const tone = inPreview
-    ? "border-amber-400 bg-amber-50 dark:bg-amber-950/40"
+    ? "border-warning/60 bg-warning/10"
     : changed
       ? "border-primary/50 bg-primary/5"
       : "border-transparent hover:border-input";
@@ -281,7 +281,7 @@ function EditableCell({
       />
       {(changed || inPreview) && saved ? (
         <span
-          className="px-2 text-[11px] leading-tight text-muted-foreground line-through"
+          className="px-2 text-xs leading-tight text-muted-foreground line-through"
           title="Збережене значення"
         >
           {saved}
@@ -291,7 +291,7 @@ function EditableCell({
         <button
           type="button"
           onClick={onRepeat}
-          className="self-start rounded px-2 text-[11px] font-medium text-primary hover:underline"
+          className="self-start rounded px-2 text-xs font-medium text-primary hover:underline"
           title="Повторити цю правку в інших товарах групи: відмінні частини (розмір тощо) не зачіпаються"
         >
           Так само ще в {productsLabel(repeatCount)}

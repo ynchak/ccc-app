@@ -25,13 +25,7 @@ export function Toaster() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`flex items-start gap-2 rounded-lg border bg-popover px-3 py-2.5 text-sm shadow-[0_2px_8px_rgba(0,0,0,0.04)] ${
-            toast.tone === "error"
-              ? "border-destructive/30"
-              : toast.tone === "success"
-                ? "border-emerald-500/30"
-                : ""
-          }`}
+          className="flex animate-in items-start gap-2.5 rounded-2xl bg-popover/85 py-3 pr-2 pl-3.5 text-sm shadow-e4 ring-1 ring-hairline backdrop-blur-xl backdrop-saturate-150 duration-300 ease-spring fade-in-0 slide-in-from-bottom-3"
         >
           <HugeiconsIcon
             icon={
@@ -45,7 +39,7 @@ export function Toaster() {
               toast.tone === "error"
                 ? "text-destructive"
                 : toast.tone === "success"
-                  ? "text-emerald-600 dark:text-emerald-400"
+                  ? "text-success"
                   : "text-muted-foreground"
             }`}
           />

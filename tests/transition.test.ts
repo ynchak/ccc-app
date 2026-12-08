@@ -81,3 +81,76 @@ test("импорт в Группировку не показывает файл�
   assert.ok(datasets.length >= 2);
   assert.ok(datasets.every((dataset) => dataset.stage !== "categories"));
 });
+
+test("после перехода категории зафиксированы, повторный переход не создаёт копию", async () => {
+  const { useCategoryStore } = await import("@/lib/store/category-store");
+  const { loadDatasets } = await import("@/lib/db/idb");
+
+  await useCategoryStore.getState().importFile("lock.csv", SYNTHETIC_CSV);
+  const categoryId = useCategoryStore.getState().activeDatasetId;
+  assert.ok(categoryId !== null);
+
+  // Цвет, поправленный в категориях, должен попасть в группировку.
+  const cluster = [...useCategoryStore.getState().clusters.values()][0];
+  const productId = cluster.productIds[0];
+  assert.equal(
+    await useCategoryStore
+      .getState()
+      .editClusterProducts(cluster.id, [{ productId, color: "Лавандовий" }]),
+    1,
+  );
+  const goodsId = useCategoryStore.getState().products.get(productId)?.goodsId;
+
+  const first = await useCategoryStore.getState().transitionToGrouping();
+  assert.ok(first !== null);
+  assert.equal(useCategoryStore.getState().linkedGroupingId, first);
+
+  const { loadProducts } = await import("@/lib/db/idb");
+  const copied = (await loadProducts(first)).find(
+    (product) => product.goodsId === goodsId,
+  );
+  assert.equal(copied?.color, "Лавандовий");
+
+  // Правки запрещены.
+  const other = [...useCategoryStore.getState().clusters.values()][1];
+  assert.equal(
+    await useCategoryStore.getState().setClusterTarget(other.id, "1", "X"),
+    false,
+  );
+
+  // Повторный переход открывает ту же группировку.
+  const second = await useCategoryStore.getState().transitionToGrouping();
+  assert.equal(second, first);
+  const linked = (await loadDatasets()).filter(
+    (dataset) => dataset.sourceDatasetId === categoryId,
+  );
+  assert.equal(linked.length, 1);
+
+  // После повторного открытия файла фиксация сохраняется.
+  await useCategoryStore.getState().switchDataset(categoryId);
+  assert.equal(useCategoryStore.getState().linkedGroupingId, first);
+
+  // Разблокировка удаляет группировку и снова разрешает правки.
+  assert.ok(await useCategoryStore.getState().unlockCategories());
+  assert.equal(useCategoryStore.getState().linkedGroupingId, null);
+  assert.ok(!(await loadDatasets()).some((dataset) => dataset.id === first));
+  assert.ok(
+    await useCategoryStore.getState().setClusterTarget(other.id, "1", "X"),
+  );
+});
+
+test("удаление файла категорий удаляет и его группировку", async () => {
+  const { useCategoryStore } = await import("@/lib/store/category-store");
+  const { loadDatasets } = await import("@/lib/db/idb");
+
+  await useCategoryStore.getState().importFile("remove.csv", SYNTHETIC_CSV);
+  const categoryId = useCategoryStore.getState().activeDatasetId;
+  assert.ok(categoryId !== null);
+  const groupingId = await useCategoryStore.getState().transitionToGrouping();
+  assert.ok(groupingId !== null);
+
+  await useCategoryStore.getState().removeDataset(categoryId);
+  const ids = new Set((await loadDatasets()).map((dataset) => dataset.id));
+  assert.ok(!ids.has(categoryId));
+  assert.ok(!ids.has(groupingId));
+});

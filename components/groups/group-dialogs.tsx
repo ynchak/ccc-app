@@ -133,7 +133,7 @@ export function MergeGroupsDialog({
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                       № {group.number}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm font-medium" title={group.title}>
@@ -191,7 +191,7 @@ export function MergeGroupsDialog({
                       className="flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent"
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                           № {group.number}
                         </span>
                         <span className="min-w-0 flex-1 truncate" title={group.title}>
@@ -406,7 +406,7 @@ export function MoveProductsDialog({
                     className="flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-accent"
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                         № {group.number}
                       </span>
                       <span className="min-w-0 flex-1 truncate" title={group.title}>

@@ -7,11 +7,17 @@ export function BrandMark({ className }: { className?: string }) {
       focusable="false"
       className={className}
     >
-      <rect width="64" height="64" rx="15" fill="#1f1a12" />
+      <defs>
+        <linearGradient id="akin-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6a95e6" />
+          <stop offset="1" stopColor="#7a74d4" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill="url(#akin-mark)" />
       <path
         d="M18 47 32 17l14 30"
         fill="none"
-        stroke="#F1EEE7"
+        stroke="#ffffff"
         strokeWidth="6"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -19,7 +25,8 @@ export function BrandMark({ className }: { className?: string }) {
       <path
         d="M24 37h16"
         fill="none"
-        stroke="#D2A65F"
+        stroke="#ffffff"
+        strokeOpacity="0.6"
         strokeWidth="6"
         strokeLinecap="round"
       />

@@ -419,7 +419,7 @@ export function ProductImageLightbox({
         >
           <HugeiconsIcon icon={ZoomInAreaIcon} className="size-4" />
         </button>
-        <span className="hidden px-1 text-[11px] text-white/60 sm:inline">
+        <span className="hidden px-1 text-xs text-white/60 sm:inline">
           {zoom > 1 ? "тягніть або гортайте, щоб рухати" : "клік — збільшити"}
         </span>
         <button

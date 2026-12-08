@@ -43,6 +43,14 @@ import { useAppStore } from "@/lib/store/app-store";
 import type { Product } from "@/lib/types";
 import { productCategoryTitle } from "@/lib/product";
 
+/** Полупрозрачный «материал» для контролов поверх фото. */
+const GLASS =
+  "bg-background/75 text-foreground shadow-e1 ring-1 ring-hairline backdrop-blur-md backdrop-saturate-150";
+
+/** Скрываем второстепенные контролы до наведения (только там, где есть hover). */
+const REVEAL =
+  "transition-opacity duration-200 [@media(hover:hover)]:opacity-0 group-hover/product:opacity-100 group-focus-within/product:opacity-100 group-has-[[aria-expanded=true]]/product:opacity-100";
+
 /** Режим отображения карточки. */
 export type ProductCardMode = "product" | "group" | "embedded" | "preview";
 
@@ -198,21 +206,21 @@ export const ProductCard = memo(function ProductCard({
         if (isGroup) onOpenGroup?.();
         else toggleSelection();
       }}
-      className={`relative isolate flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
-        isGroup || isEmbedded ? "cursor-pointer" : ""
-      } ${
+      className={cn(
+        "group/product relative isolate flex flex-col overflow-hidden rounded-xl bg-card text-left shadow-e1 transition-[box-shadow] duration-200 outline-none hover:shadow-e3 focus-visible:ring-3! focus-visible:ring-ring/50!",
+        (isGroup || isEmbedded) && "cursor-pointer",
         selected
-          ? "border-foreground/30 ring-2 ring-foreground/10"
+          ? "ring-2 ring-primary/80"
           : groupChanged
-            ? "border-primary/50 hover:border-primary/80"
-            : "border-border hover:border-foreground/20"
-      }`}
+            ? "ring-[1.5px] ring-primary/45"
+            : "ring-1 ring-hairline",
+      )}
       style={{
         containIntrinsicSize: "320px 520px",
         contentVisibility: "auto",
       }}
     >
-      <div className="relative aspect-square w-full overflow-hidden bg-muted">
+      <div className="relative aspect-square w-full overflow-hidden bg-white dark:bg-muted">
         <button
           type="button"
           className="absolute inset-0 flex cursor-zoom-in items-center justify-center p-0 disabled:cursor-default"
@@ -254,7 +262,11 @@ export const ProductCard = memo(function ProductCard({
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-2">
           {!isPreview ? (
             <div
-              className="pointer-events-auto rounded-md bg-background/95 p-1"
+              className={cn(
+                "pointer-events-auto flex rounded-lg p-[5px]",
+                GLASS,
+                !selected && REVEAL,
+              )}
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => event.stopPropagation()}
             >
@@ -273,7 +285,7 @@ export const ProductCard = memo(function ProductCard({
           )}
 
           <div
-            className="pointer-events-auto flex items-center gap-1"
+            className="pointer-events-auto flex items-center gap-1.5"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
@@ -281,7 +293,11 @@ export const ProductCard = memo(function ProductCard({
               <>
                 <button
                   type="button"
-                  className="flex size-7 shrink-0 cursor-grab items-center justify-center rounded-md bg-background/95 text-muted-foreground hover:text-foreground active:cursor-grabbing"
+                  className={cn(
+                    "flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground hover:text-foreground active:cursor-grabbing",
+                    GLASS,
+                    REVEAL,
+                  )}
                   draggable
                   onDragStart={handleDragStart}
                   aria-label="Перетягнути товар"
@@ -294,9 +310,9 @@ export const ProductCard = memo(function ProductCard({
                   <DropdownMenuTrigger
                     render={
                       <Button
-                        variant="secondary"
-                        size="icon-sm"
-                        className="bg-background/95"
+                        variant="ghost"
+                        size="icon-xs"
+                        className={cn("rounded-lg", GLASS, REVEAL)}
                         aria-label="Дії з товаром"
                       />
                     }
@@ -343,13 +359,21 @@ export const ProductCard = memo(function ProductCard({
             ) : null}
 
             {isGroup && groupCount ? (
-              <span className="rounded-md bg-background/95 px-1.5 py-1 text-[10px] font-medium">
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
+                  GLASS,
+                )}
+              >
                 {groupCount} тов.
               </span>
             ) : null}
             {isGroup && groupLinkedCount > 0 ? (
               <span
-                className="flex items-center gap-0.5 rounded-md bg-background/95 px-1.5 py-1 text-[10px] text-muted-foreground"
+                className={cn(
+                  "flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-muted-foreground tabular-nums",
+                  GLASS,
+                )}
                 title="Є схожа група в іншій категорії"
               >
                 <HugeiconsIcon icon={Link01Icon} className="size-3" />
@@ -364,7 +388,11 @@ export const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={handlePrevImage}
-              className="absolute top-1/2 left-2 z-10 flex size-7 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground opacity-80 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+              className={cn(
+                "absolute top-1/2 left-2 z-10 flex size-8 shrink-0 -translate-y-1/2 items-center justify-center rounded-full focus-visible:opacity-100",
+                GLASS,
+                REVEAL,
+              )}
               aria-label="Попереднє фото"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5" />
@@ -372,28 +400,42 @@ export const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={handleNextImage}
-              className="absolute top-1/2 right-2 z-10 flex size-7 shrink-0 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground opacity-80 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+              className={cn(
+                "absolute top-1/2 right-2 z-10 flex size-8 shrink-0 -translate-y-1/2 items-center justify-center rounded-full focus-visible:opacity-100",
+                GLASS,
+                REVEAL,
+              )}
               aria-label="Наступне фото"
             >
               <HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" />
             </button>
 
-            <span className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border/60 bg-background/95 px-2 py-0.5 text-[11px] text-muted-foreground">
+            <span
+              className={cn(
+                "pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full px-2 py-0.5 text-xs text-muted-foreground tabular-nums",
+                GLASS,
+              )}
+            >
               {safeIndex + 1} / {images.length}
             </span>
           </>
         ) : null}
 
         {images.length === 0 ? (
-          <span className="absolute right-2 bottom-2 z-10 rounded bg-primary/90 px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">
+          <span
+            className={cn(
+              "absolute right-2 bottom-2 z-10 rounded-full px-2 py-0.5 text-xs font-medium text-muted-foreground",
+              GLASS,
+            )}
+          >
             немає фото
           </span>
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-3">
+      <div className="flex flex-1 flex-col gap-2.5 p-3.5">
         <p
-          className="text-xs leading-snug font-medium break-words"
+          className="line-clamp-3 text-[0.8125rem] leading-snug font-medium break-words"
           title={product.goodsTitle}
         >
           {product.goodsTitle}
@@ -405,7 +447,7 @@ export const ProductCard = memo(function ProductCard({
               <Badge
                 key={category.id || "no-category"}
                 variant={groupMixed ? "destructive" : "outline"}
-                className="max-w-full truncate text-[10px]"
+                className="max-w-full truncate"
                 title={category.id}
               >
                 {category.title}
@@ -417,13 +459,14 @@ export const ProductCard = memo(function ProductCard({
 
         {groupChanged && groupChanges ? (
           <div
-            className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground"
+            className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
             title={`Змінено: ${groupChanges.join(", ")}`}
           >
             <Badge
-              variant="outline"
-              className="border-primary/30 bg-primary/10 text-[10px] text-foreground"
+              variant="secondary"
+              className="bg-primary/10 text-primary"
             >
+              <span className="size-1.5 rounded-full bg-primary" />
               Змінено
             </Badge>
             <span className="min-w-0 truncate">{groupChanges.join(" · ")}</span>
@@ -431,21 +474,14 @@ export const ProductCard = memo(function ProductCard({
         ) : null}
 
         {product.goodsId || isEmbedded ? (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
             {product.goodsId ? (
-              <Badge
-                variant="outline"
-                className="font-mono text-[10px] text-muted-foreground"
-                title="goods_id"
-              >
+              <span className="tabular-nums" title="goods_id">
                 ID {product.goodsId}
-              </Badge>
+              </span>
             ) : null}
             {isEmbedded ? (
-              <Badge
-                variant="outline"
-                className="max-w-full truncate text-[10px] text-muted-foreground"
-              >
+              <Badge variant="secondary" className="max-w-full truncate">
                 {productCategoryTitle(product)}
               </Badge>
             ) : null}
@@ -465,29 +501,33 @@ export const ProductCard = memo(function ProductCard({
         ) : null}
 
         {product.producersTitle || product.sellerTitle ? (
-          <div className="flex flex-wrap gap-1">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs">
             {product.producersTitle ? (
-              <Badge
-                variant="secondary"
-                className="max-w-full text-[11px]"
+              <span
+                className="truncate font-medium text-foreground"
                 title={`Бренд: ${product.producersTitle}`}
               >
                 {product.producersTitle}
-              </Badge>
+              </span>
             ) : null}
-            {product.sellerTitle ? (
-              <Badge
-                variant="outline"
-                className="max-w-full text-[11px] text-muted-foreground"
-                title={`Продавець: ${product.sellerTitle}`}
-              >
-                {product.sellerTitle}
-              </Badge>
+            {product.sellerTitle &&
+            product.sellerTitle !== product.producersTitle ? (
+              <>
+                {product.producersTitle ? (
+                  <span className="text-muted-foreground/60">·</span>
+                ) : null}
+                <span
+                  className="truncate text-muted-foreground"
+                  title={`Продавець: ${product.sellerTitle}`}
+                >
+                  {product.sellerTitle}
+                </span>
+              </>
             ) : null}
-          </div>
+          </p>
         ) : null}
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border bg-muted/30 px-2.5 py-2 text-xs">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-muted/80 px-2.5 py-2 text-xs empty:hidden">
           {product.size ? (
             <>
               <dt className="text-muted-foreground">Розмір</dt>
@@ -523,8 +563,8 @@ export const ProductCard = memo(function ProductCard({
                 <span className="truncate">{product.color}</span>
                 {product.colorSource === "suggested" ? (
                   <Badge
-                    variant="outline"
-                    className="h-4 shrink-0 border-primary/30 bg-primary/10 px-1 text-[9px] text-foreground"
+                    variant="secondary"
+                    className="h-4 shrink-0 bg-primary/10 px-1.5 text-[11px] font-semibold text-primary"
                     title="Колір запропоновано сервісом"
                   >
                     ШІ
@@ -537,7 +577,7 @@ export const ProductCard = memo(function ProductCard({
 
         {product.goodsArticle ? (
           <p
-            className="truncate text-[11px] text-muted-foreground/70"
+            className="truncate text-xs text-muted-foreground/80"
             title={product.goodsArticle}
           >
             {product.goodsArticle}
@@ -545,16 +585,15 @@ export const ProductCard = memo(function ProductCard({
         ) : null}
 
         <div
-          className="mt-auto flex flex-wrap items-center gap-1.5 pt-1"
+          className="mt-auto flex flex-wrap items-center gap-1.5 pt-0.5"
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >
           {isGroup && onOpenGroup ? (
             <Button
-              variant="outline"
+              variant="secondary"
               size="xs"
               onClick={() => onOpenGroup()}
-              className="text-muted-foreground hover:text-foreground"
             >
               <HugeiconsIcon icon={UnfoldMoreIcon} data-icon="inline-start" />
               Відкрити групу
@@ -563,10 +602,9 @@ export const ProductCard = memo(function ProductCard({
 
           {onDetails ? (
             <Button
-              variant="outline"
+              variant="secondary"
               size="xs"
               onClick={() => onDetails(product)}
-              className="text-muted-foreground hover:text-foreground"
             >
               <HugeiconsIcon
                 icon={InformationCircleIcon}
@@ -591,8 +629,8 @@ export const ProductCard = memo(function ProductCard({
                 }
               }}
               className={cn(
-                buttonVariants({ variant: "outline", size: "xs" }),
-                "border-orange-500/30 bg-orange-500/15 text-orange-950 hover:bg-orange-500/25 hover:text-orange-950 dark:border-orange-400/30 dark:bg-orange-400/15 dark:text-orange-50 dark:hover:bg-orange-400/25",
+                buttonVariants({ variant: "secondary", size: "xs" }),
+                "bg-orange-400/10 text-orange-800/80 hover:bg-orange-400/18 dark:bg-orange-300/10 dark:text-orange-200/85 dark:hover:bg-orange-300/18",
               )}
               title={gomerTitle}
             >
@@ -602,8 +640,8 @@ export const ProductCard = memo(function ProductCard({
           ) : (
             <span
               className={cn(
-                buttonVariants({ variant: "outline", size: "xs" }),
-                "cursor-default border-orange-500/20 bg-orange-500/10 text-orange-950/50 dark:border-orange-400/20 dark:bg-orange-400/10 dark:text-orange-50/50",
+                buttonVariants({ variant: "secondary", size: "xs" }),
+                "cursor-default bg-orange-400/6 text-orange-800/40 hover:bg-orange-400/6 dark:bg-orange-300/6 dark:text-orange-200/40",
               )}
               title="Немає gomer_sync_source_id"
             >
@@ -617,8 +655,8 @@ export const ProductCard = memo(function ProductCard({
               target="_blank"
               rel="noreferrer"
               className={cn(
-                buttonVariants({ variant: "outline", size: "xs" }),
-                "border-emerald-500/30 bg-emerald-500/15 text-emerald-950 hover:bg-emerald-500/25 hover:text-emerald-950 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-50 dark:hover:bg-emerald-400/25",
+                buttonVariants({ variant: "secondary", size: "xs" }),
+                "bg-emerald-400/10 text-emerald-800/80 hover:bg-emerald-400/18 dark:bg-emerald-300/10 dark:text-emerald-200/85 dark:hover:bg-emerald-300/18",
               )}
               title="Відкрити товар на Rozetka"
             >

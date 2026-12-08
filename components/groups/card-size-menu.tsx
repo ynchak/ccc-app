@@ -29,7 +29,7 @@ export function CardSizeMenu({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
             aria-label="Ширина карток"
             title={`Картки: ${value}px`}

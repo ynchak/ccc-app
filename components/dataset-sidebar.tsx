@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   Cancel01Icon,
@@ -23,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -143,7 +142,6 @@ export function DatasetSidebar({
   renderDetails,
   itemIcon,
   deleteDescription,
-  switchLink,
 }: {
   open: boolean;
   collapsed: boolean;
@@ -161,11 +159,9 @@ export function DatasetSidebar({
   /** Строки под названием файла. */
   renderDetails: (dataset: Dataset) => ReactNode;
   /** Иконка перед названием файла. */
-  itemIcon?: IconSvgElement;
+  itemIcon?: (dataset: Dataset) => IconSvgElement;
   /** Что ещё удалится вместе с файлом. */
-  deleteDescription: string;
-  /** Ссылка в другой режим. */
-  switchLink: { href: string; label: string; icon: IconSvgElement };
+  deleteDescription: (dataset: Dataset) => string;
 }) {
   const [deleteTarget, setDeleteTarget] = useState<Dataset | null>(null);
   const rename = useInlineRename(onRename);
@@ -179,19 +175,19 @@ export function DatasetSidebar({
     <>
       {open ? (
         <div
-          className="fixed inset-0 z-30 bg-black/20 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/25 backdrop-blur-sm lg:hidden"
           onClick={onClose}
           aria-hidden
         />
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-e5 transition-transform duration-300 ease-standard lg:static lg:shadow-none lg:z-auto lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "lg:hidden" : ""}`}
       >
-        <div className="flex items-center gap-2 border-b px-4 py-4">
-          <BrandMark className="size-5" />
+        <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
+          <BrandMark className="size-7" />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold">Akin</h1>
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
@@ -209,15 +205,15 @@ export function DatasetSidebar({
 
         <div className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <span className="text-xs font-semibold text-muted-foreground">
               {listTitle}
             </span>
-            <span className="text-xs text-muted-foreground">{datasets.length}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{datasets.length}</span>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
             {datasets.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+              <div className="rounded-xl bg-sidebar-accent p-4 text-center text-xs text-muted-foreground">
                 Файлів поки немає. Завантажте CSV, щоб почати.
               </div>
             ) : (
@@ -228,10 +224,10 @@ export function DatasetSidebar({
                 return (
                   <div
                     key={dataset.id}
-                    className={`group/file relative rounded-lg border transition-colors ${
+                    className={`group/file relative rounded-xl transition-colors ${
                       active
-                        ? "border-foreground/20 bg-accent"
-                        : "border-transparent hover:bg-muted/60"
+                        ? "bg-card shadow-e2 ring-1 ring-hairline dark:bg-sidebar-accent"
+                        : "hover:bg-sidebar-accent"
                     }`}
                   >
                     {editing ? (
@@ -258,7 +254,7 @@ export function DatasetSidebar({
                           aria-label="Назва файлу"
                           title="Enter — зберегти, Esc — скасувати"
                         />
-                        <span className="px-1 text-[11px] text-muted-foreground">
+                        <span className="px-1 text-xs text-muted-foreground">
                           Enter — зберегти, Esc — скасувати
                         </span>
                       </div>
@@ -272,8 +268,12 @@ export function DatasetSidebar({
                           <span className="flex items-center gap-1.5">
                             {itemIcon ? (
                               <HugeiconsIcon
-                                icon={itemIcon}
-                                className="size-3.5 shrink-0 text-muted-foreground"
+                                icon={itemIcon(dataset)}
+                                className={`size-4 shrink-0 ${
+                                  active
+                                    ? "text-primary"
+                                    : "text-muted-foreground"
+                                }`}
                               />
                             ) : null}
                             <span className="truncate text-sm font-medium">
@@ -334,21 +334,11 @@ export function DatasetSidebar({
           </div>
         </div>
 
-        <div className="mt-auto flex flex-col gap-2 border-t p-3">
+        <div className="mt-auto flex flex-col gap-2 p-3">
           <Button className="justify-start" onClick={onImport}>
             <HugeiconsIcon icon={FileImportIcon} data-icon="inline-start" />
             Завантажити CSV
           </Button>
-          <Link
-            href={switchLink.href}
-            className={buttonVariants({
-              variant: "outline",
-              className: "justify-start",
-            })}
-          >
-            <HugeiconsIcon icon={switchLink.icon} data-icon="inline-start" />
-            {switchLink.label}
-          </Link>
           <AccountControls />
         </div>
       </aside>
@@ -363,7 +353,8 @@ export function DatasetSidebar({
           <AlertDialogHeader>
             <AlertDialogTitle>Видалити файл?</AlertDialogTitle>
             <AlertDialogDescription>
-              «{deleteTarget?.name}» буде видалено {deleteDescription}. Дію не
+              «{deleteTarget?.name}» буде видалено{" "}
+              {deleteTarget ? deleteDescription(deleteTarget) : ""}. Дію не
               можна скасувати.
             </AlertDialogDescription>
           </AlertDialogHeader>

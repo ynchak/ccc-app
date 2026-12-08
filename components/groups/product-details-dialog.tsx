@@ -44,7 +44,7 @@ function Field({
         {suggested ? (
           <Badge
             variant="outline"
-            className="h-4 shrink-0 border-primary/30 bg-primary/10 px-1 text-[9px] text-foreground"
+            className="h-4 shrink-0 border-primary/30 bg-primary/10 px-1 text-xs text-foreground"
             title="Колір запропоновано сервісом"
           >
             ШІ

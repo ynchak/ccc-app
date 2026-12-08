@@ -232,7 +232,7 @@ export function BulkRenameDialog({
                   />
                   <span />
                   <span
-                    className={`col-span-3 -mt-0.5 mb-1 min-h-4 text-[11px] ${
+                    className={`col-span-3 -mt-0.5 mb-1 min-h-4 text-xs ${
                       error ? "text-destructive" : "text-muted-foreground"
                     }`}
                   >

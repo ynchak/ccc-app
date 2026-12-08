@@ -14,11 +14,21 @@ import { AddCategoryDialog } from "@/components/categories/add-category-dialog";
 import { BulkColorDialog } from "@/components/categories/bulk-color-dialog";
 import { BulkRenameDialog } from "@/components/categories/bulk-rename-dialog";
 import { CategoryGroupDialog } from "@/components/categories/category-group-dialog";
-import { CategoryHeaderControls } from "@/components/categories/category-header-controls";
+import { LockedBanner } from "@/components/categories/locked-banner";
+import {
+  CategoryHeaderActions,
+  CategoryHeaderMeta,
+  CategoryViewToolbar,
+} from "@/components/categories/category-header-controls";
 import { CategorySectionBlock } from "@/components/categories/category-section";
 import { CategoryImportDialog } from "@/components/categories/category-import-dialog";
 import { CategoryPicker } from "@/components/categories/category-picker";
-import { CategorySidebar } from "@/components/categories/category-sidebar";
+import { FlowSteps } from "@/components/flow-steps";
+import {
+  ImportChooser,
+  usePendingImport,
+} from "@/components/import/import-chooser";
+import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { AppHeader } from "@/components/app-header";
 import { Toaster, useBottomBarOffset } from "@/components/toaster";
 import { GroupPagination } from "@/components/groups/group-pagination";
@@ -32,7 +42,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -128,11 +137,6 @@ function filterByChange(
   );
 }
 
-const CHANGE_FILTER_OPTIONS: { value: ChangeFilter; label: string }[] = [
-  { value: "all", label: "Усі" },
-  { value: "changed", label: "Змінені" },
-  { value: "unchanged", label: "Не змінені" },
-];
 
 /** Экран разнесения товаров по категориям. */
 export function CategoryApp() {
@@ -171,6 +175,9 @@ export function CategoryApp() {
   const transitionToGrouping = useCategoryStore(
     (state) => state.transitionToGrouping,
   );
+  const unlockCategories = useCategoryStore((state) => state.unlockCategories);
+  // Файл уже передан в группировку: категории только для просмотра.
+  const locked = useCategoryStore((state) => state.linkedGroupingId !== null);
   const isLoading = useCategoryStore((state) => state.isLoading);
   const dictionary = useCategoryStore((state) => state.dictionary);
   const clearUserCategories = useCategoryStore(
@@ -199,7 +206,15 @@ export function CategoryApp() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
-  const [importOpen, setImportOpen] = useState(false);
+  const [importOpenLocal, setImportOpenLocal] = useState(false);
+  // Окно импорта могли запросить со страницы другого режима.
+  const importRequested = usePendingImport((s) => s.mode === "categories");
+  const importOpen = importOpenLocal || importRequested;
+  const setImportOpen = (open: boolean) => {
+    if (!open) usePendingImport.getState().clear();
+    setImportOpenLocal(open);
+  };
+  const [chooserOpen, setChooserOpen] = useState(false);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [bulkRenameOpen, setBulkRenameOpen] = useState(false);
   const [bulkColorOpen, setBulkColorOpen] = useState(false);
@@ -490,12 +505,15 @@ export function CategoryApp() {
     if (isTransitioning) return;
     setIsTransitioning(true);
     try {
+      const wasLocked = locked;
       const datasetId = await transitionToGrouping();
       if (datasetId === null) {
         notify("Не вдалося перейти до групування", "error");
         return;
       }
-      notify("Категорії застосовано. Переходимо до групування.", "success");
+      if (!wasLocked) {
+        notify("Категорії застосовано. Переходимо до групування.", "success");
+      }
       router.push("/");
     } catch (error) {
       notify(
@@ -511,11 +529,22 @@ export function CategoryApp() {
 
   const handleTransition = () => {
     if (!activeDataset) return;
-    if (counters.attention > 0) {
+    if (!locked && counters.attention > 0) {
       setTransitionOpen(true);
       return;
     }
     void runTransition();
+  };
+
+
+  const handleUnlock = async () => {
+    const ok = await unlockCategories();
+    notify(
+      ok
+        ? "Категорії розблоковано, групування видалено"
+        : "Не вдалося розблокувати категорії",
+      ok ? "success" : "error",
+    );
   };
 
   const handleClearUserCategories = async () => {
@@ -601,27 +630,45 @@ export function CategoryApp() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <CategorySidebar
+      <WorkspaceSidebar
+        mode="categories"
         open={sidebarOpen}
         collapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
-        onImport={() => setImportOpen(true)}
+        onImport={() => setChooserOpen(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader
-          datasetName={activeDataset?.name ?? "Категорії"}
-          datasetSubtitle={`${categoriesLabel(categories.length)} · ${groupsLabel(counters.clusters)} · ${counters.attention} потребують уваги`}
+          title={activeDataset?.name ?? "Категорії"}
+          meta={
+            activeDataset ? (
+              <CategoryHeaderMeta
+                categories={categories.length}
+                clusters={counters.clusters}
+                products={counters.products}
+                attention={counters.attention}
+              />
+            ) : (
+              "Крок 1 — перевірка категорій перед групуванням"
+            )
+          }
           onOpenSidebar={() => setSidebarOpen(true)}
           onToggleSidebar={toggleSidebarCollapsed}
           sidebarCollapsed={sidebarCollapsed}
-          controls={
-            <CategoryHeaderControls
-              search={search}
-              onSearchChange={setSearch}
-              cardSize={cardSize}
-              onCardSizeChange={setCardSize}
-              onImport={() => setImportOpen(true)}
+          steps={
+            activeDataset ? (
+              <FlowSteps
+                current="categories"
+                groupingReady={locked}
+                onOpenGrouping={handleTransition}
+              />
+            ) : undefined
+          }
+          actions={
+            <CategoryHeaderActions
+              hasDataset={Boolean(activeDataset)}
+              onImport={() => setChooserOpen(true)}
               onAddCategory={() => setAddCategoryOpen(true)}
               onExport={() => void handleExport()}
               canExport={
@@ -630,41 +677,39 @@ export function CategoryApp() {
               isExporting={isExporting}
               onTransition={handleTransition}
               isTransitioning={isTransitioning}
+              locked={locked}
               onUndo={() => void handleUndo()}
               canUndo={canUndo}
               isUndoing={isUndoing}
-              categories={categoryFilterOptions}
-              categoryFilter={categoryFilter}
-              onCategoryFilterChange={setCategoryFilter}
-              changeFilter={changeFilter}
-              onChangeFilterChange={setChangeFilter}
-              changedClusters={counters.changedClusters}
-              totalClusters={counters.clusters}
               onClearUserCategories={() => setClearUserCategoriesOpen(true)}
               canClearUserCategories={userCategories.length > 0}
             />
           }
-          subheader={
+          toolbar={
             activeDataset ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">{groupsLabel(counters.clusters)}</Badge>
-                <Badge variant="outline">
-                  {productsLabel(counters.products)}
-                </Badge>
-                {counters.attention > 0 ? (
-                  <Badge variant="destructive">
-                    {counters.attention} потребують уваги
-                  </Badge>
-                ) : null}
-                <div className="ml-auto flex items-center gap-1">
-                  <Button variant="ghost" size="xs" onClick={expandAll}>
-                    Розгорнути всі
-                  </Button>
-                  <Button variant="ghost" size="xs" onClick={collapseAll}>
-                    Згорнути всі
-                  </Button>
-                </div>
-              </div>
+              <CategoryViewToolbar
+                search={search}
+                onSearchChange={setSearch}
+                cardSize={cardSize}
+                onCardSizeChange={setCardSize}
+                categories={categoryFilterOptions}
+                categoryFilter={categoryFilter}
+                onCategoryFilterChange={setCategoryFilter}
+                changeFilter={changeFilter}
+                onChangeFilterChange={setChangeFilter}
+                changeCounts={
+                  openedPage
+                    ? openedPage.counts
+                    : {
+                        all: counters.clusters,
+                        changed: counters.changedClusters,
+                        unchanged: counters.clusters - counters.changedClusters,
+                      }
+                }
+                onExpandAll={expandAll}
+                onCollapseAll={collapseAll}
+                showSectionControls={openedCategoryPageId === null}
+              />
             ) : undefined
           }
         />
@@ -679,8 +724,14 @@ export function CategoryApp() {
               selectedClusterIds.size > 0 ? "pb-32" : ""
             }`}
           >
+            {activeDataset && locked ? (
+              <LockedBanner
+                onUnlock={() => void handleUnlock()}
+                isBusy={isTransitioning || isLoading}
+              />
+            ) : null}
             {!activeDataset ? (
-              <Empty className="border">
+              <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <HugeiconsIcon icon={FileImportIcon} />
@@ -692,7 +743,7 @@ export function CategoryApp() {
                     категоріях.
                   </EmptyDescription>
                 </EmptyHeader>
-                <Button onClick={() => setImportOpen(true)}>
+                <Button onClick={() => setChooserOpen(true)}>
                   <HugeiconsIcon icon={FileImportIcon} data-icon="inline-start" />
                   Завантажити CSV
                 </Button>
@@ -711,30 +762,6 @@ export function CategoryApp() {
                     />
                     До категорій
                   </Button>
-                  {openedPage ? (
-                    <div
-                      className="ml-auto flex items-center gap-0.5 rounded-lg border p-0.5"
-                      role="group"
-                      aria-label="Фільтр груп за змінами"
-                    >
-                      {CHANGE_FILTER_OPTIONS.map((option) => (
-                        <Button
-                          key={option.value}
-                          variant={
-                            changeFilter === option.value ? "secondary" : "ghost"
-                          }
-                          size="sm"
-                          aria-pressed={changeFilter === option.value}
-                          onClick={() => setChangeFilter(option.value)}
-                        >
-                          {option.label}
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            {openedPage.counts[option.value]}
-                          </span>
-                        </Button>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
 
                 {openedPageSection ? (
@@ -766,7 +793,7 @@ export function CategoryApp() {
                     onGroupPageSizeChange={setGroupPageSize}
                   />
                 ) : (
-                  <Empty className="border">
+                  <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <HugeiconsIcon icon={FileImportIcon} />
@@ -835,7 +862,7 @@ export function CategoryApp() {
         </main>
       </div>
 
-      {selectedClusterIds.size > 0 ? (
+      {selectedClusterIds.size > 0 && !locked ? (
         <div
           ref={selectionBarRef}
           className={`fixed right-0 bottom-0 left-0 z-20 border-t bg-background/95 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur supports-backdrop-filter:bg-background/80 ${
@@ -934,6 +961,7 @@ export function CategoryApp() {
             : []
         }
         cardSize={cardSize}
+        readOnly={locked}
         open={openedClusterData !== null}
         onOpenChange={(open) => {
           if (!open) setOpenedClusterId(null);
@@ -962,6 +990,18 @@ export function CategoryApp() {
         }}
       />
 
+      <ImportChooser
+        open={chooserOpen}
+        onOpenChange={setChooserOpen}
+        onChoose={(mode) => {
+          setChooserOpen(false);
+          if (mode === "categories") setImportOpen(true);
+          else {
+            usePendingImport.getState().request("grouping");
+            router.push("/");
+          }
+        }}
+      />
       <CategoryImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <AddCategoryDialog
         open={addCategoryOpen}
@@ -1017,7 +1057,7 @@ export function CategoryApp() {
       </AlertDialog>
 
       {isLoading || isTransitioning ? (
-        <div className="pointer-events-none fixed right-4 bottom-4 rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground shadow-sm">
+        <div className="pointer-events-none fixed right-4 bottom-4 rounded-2xl bg-popover/85 px-3.5 py-2 text-sm text-muted-foreground shadow-e4 ring-1 ring-hairline backdrop-blur-xl">
           Обробка…
         </div>
       ) : null}

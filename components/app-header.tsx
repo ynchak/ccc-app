@@ -2,95 +2,101 @@
 
 import type { ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Menu01Icon,
-  SidebarLeft01Icon,
-} from "@hugeicons/core-free-icons";
+import { Menu01Icon, SidebarLeft01Icon } from "@hugeicons/core-free-icons";
 
 import { Button } from "@/components/ui/button";
 
 /**
- * Общий хедер приложения: список файлов, название датасета и слот для
- * контролов конкретного флоу.
+ * Общий хедер приложения из двух уровней:
+ * 1. Файл — название, сводка и действия над файлом целиком (экспорт и т.п.).
+ *    Название сжимается, поэтому действия справа всегда помещаются.
+ * 2. Вид — поиск, фильтры и отображение списка.
+ * Третий уровень (`below`) — контекстная панель, например выбранные группы.
  */
 export function AppHeader({
-  datasetName,
-  datasetSubtitle,
+  title,
+  meta,
   onOpenSidebar,
   onToggleSidebar,
   sidebarCollapsed,
-  controls,
-  trailing,
-  subheader,
+  steps,
+  actions,
+  toolbar,
+  below,
 }: {
-  datasetName: string;
-  datasetSubtitle: string;
+  title: string;
+  meta?: ReactNode;
   onOpenSidebar?: () => void;
   onToggleSidebar?: () => void;
   sidebarCollapsed?: boolean;
-  controls?: ReactNode;
-  trailing?: ReactNode;
-  subheader?: ReactNode;
+  /** Шаги работы с файлом (только у файлов, начатых с категорий). */
+  steps?: ReactNode;
+  actions?: ReactNode;
+  toolbar?: ReactNode;
+  below?: ReactNode;
 }) {
+  const toggleLabel = sidebarCollapsed
+    ? "Показати список файлів"
+    : "Приховати список файлів";
+
   return (
-    <header className="border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-2 px-4 py-2.5">
-        {onOpenSidebar ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="lg:hidden"
-            onClick={onOpenSidebar}
-            aria-label="Відкрити список файлів"
-          >
-            <HugeiconsIcon icon={Menu01Icon} />
-          </Button>
-        ) : null}
+    <header className="relative z-20 border-b border-hairline bg-background/80 backdrop-blur-xl backdrop-saturate-150">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-2.5 px-4 pt-3 pb-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {onOpenSidebar ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="lg:hidden"
+              onClick={onOpenSidebar}
+              aria-label="Відкрити список файлів"
+            >
+              <HugeiconsIcon icon={Menu01Icon} />
+            </Button>
+          ) : null}
 
-        {onToggleSidebar ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="hidden lg:inline-flex"
-            onClick={onToggleSidebar}
-            aria-label={
-              sidebarCollapsed
-                ? "Показати список файлів"
-                : "Приховати список файлів"
-            }
-            title={
-              sidebarCollapsed
-                ? "Показати список файлів"
-                : "Приховати список файлів"
-            }
-          >
-            <HugeiconsIcon icon={SidebarLeft01Icon} />
-          </Button>
-        ) : null}
+          {onToggleSidebar ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden lg:inline-flex"
+              onClick={onToggleSidebar}
+              aria-label={toggleLabel}
+              title={toggleLabel}
+            >
+              <HugeiconsIcon icon={SidebarLeft01Icon} />
+            </Button>
+          ) : null}
 
-        <div className="flex w-40 min-w-0 shrink-0 flex-col sm:w-52">
-          <span className="truncate text-sm font-semibold">{datasetName}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {datasetSubtitle}
-          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h1
+              className="truncate text-[0.9375rem] leading-tight font-semibold tracking-tight"
+              title={title}
+            >
+              {title}
+            </h1>
+            {meta ? (
+              <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
+                {meta}
+              </div>
+            ) : null}
+          </div>
+
+          {steps}
+
+          {actions ? (
+            <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+          ) : null}
         </div>
 
-        {controls ? (
-          <div className="min-w-0 flex-1">{controls}</div>
-        ) : (
-          <div className="flex-1" />
-        )}
-
-        {trailing ? (
-          <div className="flex items-center gap-2">{trailing}</div>
-        ) : null}
+        {toolbar ? <div className="min-w-0 empty:hidden">{toolbar}</div> : null}
+        {below ? <div className="min-w-0 empty:hidden">{below}</div> : null}
       </div>
-
-      {subheader ? (
-        <div className="border-t px-4 py-2">
-          <div className="mx-auto w-full max-w-[1440px]">{subheader}</div>
-        </div>
-      ) : null}
     </header>
   );
+}
+
+/** Разделитель «·» для строки сводки в хедере. */
+export function MetaDot() {
+  return <span className="text-muted-foreground/50">·</span>;
 }
