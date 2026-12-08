@@ -9,7 +9,6 @@ import {
   useState,
   type DragEvent,
 } from "react";
-import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
@@ -79,6 +78,7 @@ import { UNCATEGORIZED } from "@/lib/product";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { setSetting } from "@/lib/db/idb";
 import { CATEGORY_ACTIVE_DATASET_KEY } from "@/lib/settings-keys";
+import { openWorkspaceMode } from "@/lib/workspace-mode";
 
 /** Зона создания новой группы перетаскиванием. */
 function NewGroupDropZone({
@@ -137,7 +137,6 @@ interface SearchOrigin {
  * Основной экран приложения.
  */
 export function AppShell() {
-  const router = useRouter();
   const init = useAppStore((s) => s.init);
   const datasets = useAppStore((s) => s.datasets);
   const activeDatasetId = useAppStore((s) => s.activeDatasetId);
@@ -210,7 +209,14 @@ export function AppShell() {
     searchOriginRef.current = null;
   }, [activeDatasetId]);
 
+  // Экран скрывается через Activity, и при каждом показе эффекты
+  // запускаются заново — прокручиваем вверх, только когда сменились файл
+  // или страница, а не при возврате из другого режима.
+  const scrolledViewRef = useRef<string | null>(null);
   useEffect(() => {
+    const viewKey = `${activeDatasetId}:${pageData.page}:${pageSize}`;
+    if (scrolledViewRef.current === viewKey) return;
+    scrolledViewRef.current = viewKey;
     if (useAppStore.getState().restoreGroupRequest) return;
     mainRef.current?.scrollTo({ top: 0 });
   }, [activeDatasetId, pageData.page, pageSize]);
@@ -627,7 +633,7 @@ export function AppShell() {
     if (mode === "grouping") setImportOpen(true);
     else {
       usePendingImport.getState().request("categories");
-      router.push("/categories");
+      openWorkspaceMode("categories");
     }
   };
 
@@ -635,7 +641,7 @@ export function AppShell() {
   /** Возврат к файлу категорий, из которого собрана эта группировка. */
   const openSourceCategories = async (sourceDatasetId: number) => {
     await setSetting(CATEGORY_ACTIVE_DATASET_KEY, sourceDatasetId);
-    router.push("/categories");
+    openWorkspaceMode("categories");
   };
 
   const handleMergeGroup = useCallback((target: Group) => {

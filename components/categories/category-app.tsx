@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
@@ -79,6 +78,7 @@ import { matchesGroupQuery } from "@/lib/product";
 import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, Product } from "@/lib/types";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
+import { openWorkspaceMode } from "@/lib/workspace-mode";
 
 
 function withFilteredClusters(
@@ -140,7 +140,6 @@ function filterByChange(
 
 /** Экран разнесения товаров по категориям. */
 export function CategoryApp() {
-  const router = useRouter();
   const init = useCategoryStore((state) => state.init);
   const datasets = useCategoryStore((state) => state.datasets);
   const activeDatasetId = useCategoryStore((state) => state.activeDatasetId);
@@ -514,7 +513,7 @@ export function CategoryApp() {
       if (!wasLocked) {
         notify("Категорії застосовано. Переходимо до групування.", "success");
       }
-      router.push("/");
+      openWorkspaceMode("grouping");
     } catch (error) {
       notify(
         error instanceof Error
@@ -999,7 +998,7 @@ export function CategoryApp() {
           if (mode === "categories") setImportOpen(true);
           else {
             usePendingImport.getState().request("grouping");
-            router.push("/");
+            openWorkspaceMode("grouping");
           }
         }}
       />

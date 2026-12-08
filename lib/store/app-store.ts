@@ -544,6 +544,50 @@ function markManual(
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => {
+      /** Первая загрузка из IndexedDB; повторные вызовы init ждут её. */
+      let initPromise: Promise<void> | null = null;
+
+      /**
+       * Сверяет стор с IndexedDB. При первой загрузке всегда читает файл;
+       * потом перечитывает только список файлов, а сам файл — лишь если
+       * нужен другой (или текущий удалён).
+       */
+      const syncWithDb = async (initial: boolean) => {
+        // Файлы этапа категорий живут в отдельном разделе и не должны
+        // появляться в списке группировки.
+        const datasets = await loadGroupingDatasets();
+        set({ datasets });
+
+        const storedId = await getSetting<number>(GROUPING_ACTIVE_DATASET_KEY);
+        const currentId = get().activeDatasetId;
+        const target =
+          datasets.find((d) => d.id === storedId) ??
+          datasets.find((d) => d.id === currentId) ??
+          datasets[0];
+
+        if (!target) {
+          if (currentId !== null) {
+            set({
+              activeDatasetId: null,
+              products: new Map(),
+              groups: new Map(),
+              orderedGroupIds: [],
+              productToGroup: new Map(),
+              page: 1,
+              restoreGroupRequest: null,
+              selectedGroupIds: new Set(),
+              selectedProductIds: new Set(),
+              mergeSuggestions: [],
+              undoStack: [],
+            });
+          }
+          return;
+        }
+        if (initial || target.id !== currentId) {
+          await get().switchDataset(target.id);
+        }
+      };
+
       /** Пишет в IndexedDB только изменённые и удалённые группы. */
   const persistDiff = async (
     before: Map<number, Group>,
@@ -771,16 +815,19 @@ export const useAppStore = create<AppState>()(
     lastSavedAt: null,
 
     async init() {
-      // Файлы этапа категорий живут в отдельном разделе и не должны
-      // появляться в списке группировки.
-      const datasets = await loadGroupingDatasets();
-      set({ datasets });
-
-      if (datasets.length === 0) return;
-      const storedId = await getSetting<number>(GROUPING_ACTIVE_DATASET_KEY);
-      const active =
-        datasets.find((d) => d.id === storedId) ?? datasets[0];
-      await get().switchDataset(active.id);
+      // Экран группировки не размонтируется при смене режима, а init
+      // вызывается при каждом его показе. Полностью файл читается один раз,
+      // дальше — только сверка с IndexedDB: другой режим мог создать,
+      // удалить или выбрать файл группировки через настройку.
+      if (!initPromise) {
+        initPromise = syncWithDb(true).catch((error) => {
+          initPromise = null;
+          throw error;
+        });
+        return initPromise;
+      }
+      await initPromise;
+      await syncWithDb(false);
     },
 
     async importFile(fileName, text, onStage, onPreview) {

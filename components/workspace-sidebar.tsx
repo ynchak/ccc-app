@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { Folder01Icon, TagsIcon } from "@hugeicons/core-free-icons";
 
 import { DatasetSidebar } from "@/components/dataset-sidebar";
@@ -24,6 +23,7 @@ import {
   entryForCategories,
   entryForGrouping,
 } from "@/lib/workspace";
+import { openWorkspaceMode } from "@/lib/workspace-mode";
 
 /** Дата импорта в коротком виде. */
 function formatDate(timestamp: number): string {
@@ -53,7 +53,6 @@ export function WorkspaceSidebar({
   onClose: () => void;
   onImport: () => void;
 }) {
-  const router = useRouter();
   const files = useFilesStore((s) => s.datasets);
   const refresh = useFilesStore((s) => s.refresh);
 
@@ -91,7 +90,7 @@ export function WorkspaceSidebar({
         await useAppStore.getState().switchDataset(groupingId);
       } else {
         await setSetting(GROUPING_ACTIVE_DATASET_KEY, groupingId);
-        router.push("/");
+        openWorkspaceMode("grouping");
       }
       return;
     }
@@ -100,7 +99,7 @@ export function WorkspaceSidebar({
       await useCategoryStore.getState().switchDataset(datasetId);
     } else {
       await setSetting(CATEGORY_ACTIVE_DATASET_KEY, datasetId);
-      router.push("/categories");
+      openWorkspaceMode("categories");
     }
   };
 

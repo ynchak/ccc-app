@@ -514,6 +514,64 @@ interface CategoryState {
 }
 
 export const useCategoryStore = create<CategoryState>((set, get) => {
+  /** Первая загрузка из IndexedDB; повторные вызовы init ждут её. */
+  let initPromise: Promise<void> | null = null;
+
+  const loadInitial = async () => {
+    const storedCardSize = await getSetting<number>(CATEGORY_CARD_SIZE_KEY);
+    if (isCardWidth(storedCardSize)) {
+      set({ cardSize: storedCardSize });
+    }
+
+    // Справочник категорий общий для всего сервиса, поэтому при загрузке
+    // страницы он сверяется с categorise.json и читается из IndexedDB.
+    const [allDatasets, dictionary] = await Promise.all([
+      loadDatasets(),
+      seedCategories().then(() => loadCategories()),
+    ]);
+    const datasets = allDatasets.filter(isCategoryDataset);
+    set({ datasets, dictionary: [...dictionary].sort(compareCategories) });
+    if (datasets.length === 0) return;
+
+    const storedId = await getSetting<number>(CATEGORY_ACTIVE_DATASET_KEY);
+    const stored =
+      typeof storedId === "number" &&
+      datasets.some((dataset) => dataset.id === storedId)
+        ? datasets.find((dataset) => dataset.id === storedId)
+        : undefined;
+    await get().switchDataset(stored?.id ?? datasets[0].id);
+  };
+
+  /**
+   * Повторный показ экрана: перечитывает список файлов и связь с
+   * группировкой (их мог поменять другой режим), а сам файл — только если
+   * нужен другой или текущий удалён.
+   */
+  const syncWithDb = async () => {
+    const allDatasets = await loadDatasets();
+    const datasets = allDatasets.filter(isCategoryDataset);
+    set({ datasets });
+
+    const storedId = await getSetting<number>(CATEGORY_ACTIVE_DATASET_KEY);
+    const currentId = get().activeDatasetId;
+    const target =
+      datasets.find((dataset) => dataset.id === storedId) ??
+      datasets.find((dataset) => dataset.id === currentId) ??
+      datasets[0];
+
+    if (!target) {
+      if (currentId !== null) set(resetState());
+      return;
+    }
+    if (target.id !== currentId) {
+      await get().switchDataset(target.id);
+      return;
+    }
+    set({
+      linkedGroupingId: findLinkedGrouping(allDatasets, target.id)?.id ?? null,
+    });
+  };
+
   /**
    * Добавляет запись в историю отмены. Вызывается после `set()` с новым
    * состоянием: разница считается между `before` и текущим состоянием.
@@ -553,28 +611,18 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   linkedGroupingId: null,
 
   async init() {
-    const storedCardSize = await getSetting<number>(CATEGORY_CARD_SIZE_KEY);
-    if (isCardWidth(storedCardSize)) {
-      set({ cardSize: storedCardSize });
+    // Экран категорий не размонтируется при смене режима, а init
+    // вызывается при каждом его показе. Полностью файл читается один раз,
+    // дальше — только сверка с IndexedDB.
+    if (!initPromise) {
+      initPromise = loadInitial().catch((error) => {
+        initPromise = null;
+        throw error;
+      });
+      return initPromise;
     }
-
-    // Справочник категорий общий для всего сервиса, поэтому при загрузке
-    // страницы он сверяется с categorise.json и читается из IndexedDB.
-    const [allDatasets, dictionary] = await Promise.all([
-      loadDatasets(),
-      seedCategories().then(() => loadCategories()),
-    ]);
-    const datasets = allDatasets.filter(isCategoryDataset);
-    set({ datasets, dictionary: [...dictionary].sort(compareCategories) });
-    if (datasets.length === 0) return;
-
-    const storedId = await getSetting<number>(CATEGORY_ACTIVE_DATASET_KEY);
-    const stored =
-      typeof storedId === "number" &&
-      datasets.some((dataset) => dataset.id === storedId)
-        ? datasets.find((dataset) => dataset.id === storedId)
-        : undefined;
-    await get().switchDataset(stored?.id ?? datasets[0].id);
+    await initPromise;
+    await syncWithDb();
   },
 
   async switchDataset(datasetId) {
