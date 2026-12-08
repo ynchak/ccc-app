@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -16,14 +17,26 @@ import {
   Cancel01Icon,
   ImageNotFound01Icon,
   Refresh01Icon,
+  ZoomInAreaIcon,
   ZoomOutIcon,
 } from "@hugeicons/core-free-icons";
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
+const ZOOM_STEP = 0.5;
+/** Сдвиг стрелками клавиатуры при увеличении, px. */
+const KEY_PAN_STEP = 80;
+
+type Point = { x: number; y: number };
 
 /**
  * Полноэкранный просмотр фото с зумом.
  *
- * Клик по фото увеличивает, кнопка «−» уменьшает. Компонент рендерится
- * только когда просмотр открыт, поэтому состояние всегда начинается с 100%.
+ * Клик увеличивает в точке клика, кнопки «−»/«+» меняют масштаб от центра,
+ * Ctrl/⌘ + колесо — плавный зум к курсору. Увеличенное фото двигается
+ * перетаскиванием, колесом/тачпадом и стрелками; сдвиг ограничен краями.
+ * Компонент рендерится только когда просмотр открыт, поэтому состояние
+ * всегда начинается со 100%.
  */
 export function ProductImageLightbox({
   images,
@@ -39,42 +52,84 @@ export function ProductImageLightbox({
   const [imageIndex, setImageIndex] = useState(() =>
     Math.min(Math.max(initialIndex, 0), Math.max(images.length - 1, 0)),
   );
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [view, setView] = useState<{ zoom: number; pan: Point }>({
+    zoom: 1,
+    pan: { x: 0, y: 0 },
+  });
+  const [isDragging, setIsDragging] = useState(false);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
+  const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
+    pointerId: number;
     startX: number;
     startY: number;
-    originX: number;
-    originY: number;
+    origin: Point;
   } | null>(null);
   const dragMovedRef = useRef(false);
 
+  const { zoom, pan } = view;
   const currentImage = images[imageIndex];
   const imageFailed = currentImage ? failedImages.has(currentImage) : false;
 
-  const resetZoom = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
+  /** Не даём увести фото за край: сдвиг не больше «лишнего» размера. */
+  const clampPan = useCallback((next: Point, nextZoom: number): Point => {
+    const stage = stageRef.current;
+    if (!stage || nextZoom <= 1) return { x: 0, y: 0 };
+    const maxX = (stage.clientWidth * (nextZoom - 1)) / 2;
+    const maxY = (stage.clientHeight * (nextZoom - 1)) / 2;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, next.x)),
+      y: Math.min(maxY, Math.max(-maxY, next.y)),
+    };
+  }, []);
 
-  const setZoomLevel = (next: number) => {
-    const value = Math.min(4, Math.max(1, next));
-    setZoom(value);
-    if (value <= 1) setPan({ x: 0, y: 0 });
-  };
+  /**
+   * Меняет масштаб так, чтобы точка `anchor` (координаты от центра сцены)
+   * осталась под курсором. Без anchor — зум от центра.
+   */
+  const zoomTo = useCallback(
+    (nextZoom: number, anchor: Point = { x: 0, y: 0 }) => {
+      setView((current) => {
+        const value = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+        const ratio = value / current.zoom;
+        const pan = {
+          x: anchor.x - ratio * (anchor.x - current.pan.x),
+          y: anchor.y - ratio * (anchor.y - current.pan.y),
+        };
+        return { zoom: value, pan: clampPan(pan, value) };
+      });
+    },
+    [clampPan],
+  );
 
-  const showPrev = () => {
+  const panBy = useCallback(
+    (dx: number, dy: number) => {
+      setView((current) => ({
+        ...current,
+        pan: clampPan(
+          { x: current.pan.x + dx, y: current.pan.y + dy },
+          current.zoom,
+        ),
+      }));
+    },
+    [clampPan],
+  );
+
+  const resetZoom = useCallback(() => {
+    setView({ zoom: 1, pan: { x: 0, y: 0 } });
+  }, []);
+
+  const showPrev = useCallback(() => {
     if (images.length < 2) return;
     setImageIndex((index) => (index - 1 + images.length) % images.length);
     resetZoom();
-  };
+  }, [images.length, resetZoom]);
 
-  const showNext = () => {
+  const showNext = useCallback(() => {
     if (images.length < 2) return;
     setImageIndex((index) => (index + 1) % images.length);
     resetZoom();
-  };
+  }, [images.length, resetZoom]);
 
   const handleError = () => {
     if (!currentImage) return;
@@ -85,50 +140,167 @@ export function ProductImageLightbox({
     });
   };
 
+  /** Координаты события относительно центра сцены. */
+  const pointFromEvent = (clientX: number, clientY: number): Point => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: clientX - rect.left - rect.width / 2,
+      y: clientY - rect.top - rect.height / 2,
+    };
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragMovedRef.current = false;
-    if (zoom <= 1) return;
+    if (zoom <= 1 || event.button !== 0) return;
+    event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
+      pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      originX: pan.x,
-      originY: pan.y,
+      origin: pan,
     };
+    setIsDragging(true);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMovedRef.current = true;
-    setPan({ x: drag.originX + dx, y: drag.originY + dy });
+    setView((current) => ({
+      ...current,
+      pan: clampPan(
+        { x: drag.origin.x + dx, y: drag.origin.y + dy },
+        current.zoom,
+      ),
+    }));
   };
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== event.pointerId) return;
     dragRef.current = null;
+    setIsDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   };
 
-  const handleImageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const handleStageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (dragMovedRef.current) {
       dragMovedRef.current = false;
       return;
     }
-    setZoomLevel(zoom + 0.5);
+    if (zoom >= MAX_ZOOM) return;
+    zoomTo(zoom + ZOOM_STEP, pointFromEvent(event.clientX, event.clientY));
   };
 
+  // Колесо/тачпад: Ctrl/⌘ (и щипок на тачпаде) — зум к курсору, иначе —
+  // сдвиг увеличенного фото. Нужен не-пассивный слушатель, чтобы гасить
+  // прокрутку страницы, поэтому вешаем его вручную.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const scale =
+        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+      const dx = event.deltaX * scale;
+      const dy = event.deltaY * scale;
+      if (event.ctrlKey || event.metaKey) {
+        const rect = stage.getBoundingClientRect();
+        const anchor = {
+          x: event.clientX - rect.left - rect.width / 2,
+          y: event.clientY - rect.top - rect.height / 2,
+        };
+        setView((current) => {
+          const value = Math.min(
+            MAX_ZOOM,
+            Math.max(MIN_ZOOM, current.zoom * Math.exp(-dy * 0.01)),
+          );
+          const ratio = value / current.zoom;
+          return {
+            zoom: value,
+            pan: clampPan(
+              {
+                x: anchor.x - ratio * (anchor.x - current.pan.x),
+                y: anchor.y - ratio * (anchor.y - current.pan.y),
+              },
+              value,
+            ),
+          };
+        });
+        return;
+      }
+      // Обычное колесо мыши крутит только по вертикали: Shift — по горизонтали.
+      if (event.shiftKey && dx === 0) panBy(-dy, 0);
+      else panBy(-dx, -dy);
+    };
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    return () => stage.removeEventListener("wheel", onWheel);
+  }, [clampPan, panBy]);
+
+  // При изменении размера окна возвращаем сдвиг в допустимые границы.
+  useEffect(() => {
+    const onResize = () =>
+      setView((current) => ({
+        ...current,
+        pan: clampPan(current.pan, current.zoom),
+      }));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [clampPan]);
+
+  // Слушаем в фазе захвата и гасим событие, чтобы Escape закрывал только
+  // просмотр, а не диалог товара под ним.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      const zoomed = view.zoom > 1;
+      let handled = true;
+      switch (event.key) {
+        case "Escape":
+          onClose();
+          break;
+        case "ArrowLeft":
+          if (zoomed) panBy(KEY_PAN_STEP, 0);
+          else showPrev();
+          break;
+        case "ArrowRight":
+          if (zoomed) panBy(-KEY_PAN_STEP, 0);
+          else showNext();
+          break;
+        case "ArrowUp":
+          if (zoomed) panBy(0, KEY_PAN_STEP);
+          else handled = false;
+          break;
+        case "ArrowDown":
+          if (zoomed) panBy(0, -KEY_PAN_STEP);
+          else handled = false;
+          break;
+        case "+":
+        case "=":
+          zoomTo(view.zoom + ZOOM_STEP);
+          break;
+        case "-":
+          zoomTo(view.zoom - ZOOM_STEP);
+          break;
+        case "0":
+          resetZoom();
+          break;
+        default:
+          handled = false;
+      }
+      if (handled) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose, panBy, resetZoom, showNext, showPrev, view.zoom, zoomTo]);
 
   if (typeof document === "undefined") return null;
 
@@ -150,10 +322,15 @@ export function ProductImageLightbox({
       </button>
 
       <div
-        className={`relative h-[90vh] w-[90vw] touch-none overflow-hidden ${
-          zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+        ref={stageRef}
+        className={`relative h-[90vh] w-[90vw] touch-none overflow-hidden select-none ${
+          zoom > 1
+            ? isDragging
+              ? "cursor-grabbing"
+              : "cursor-grab"
+            : "cursor-zoom-in"
         }`}
-        onClick={handleImageClick}
+        onClick={handleStageClick}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -161,7 +338,9 @@ export function ProductImageLightbox({
       >
         {currentImage && !imageFailed ? (
           <div
-            className="relative h-full w-full"
+            className={`relative h-full w-full will-change-transform ${
+              isDragging ? "" : "transition-transform duration-150 ease-out"
+            }`}
             style={{
               transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
             }}
@@ -221,8 +400,8 @@ export function ProductImageLightbox({
       >
         <button
           type="button"
-          onClick={() => setZoomLevel(zoom - 0.5)}
-          disabled={zoom <= 1}
+          onClick={() => zoomTo(zoom - ZOOM_STEP)}
+          disabled={zoom <= MIN_ZOOM}
           className="flex size-8 items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:opacity-40"
           aria-label="Зменшити"
         >
@@ -231,8 +410,17 @@ export function ProductImageLightbox({
         <span className="min-w-12 text-center text-xs tabular-nums">
           {Math.round(zoom * 100)}%
         </span>
-        <span className="px-1 text-[11px] text-white/60">
-          клік — збільшити
+        <button
+          type="button"
+          onClick={() => zoomTo(zoom + ZOOM_STEP)}
+          disabled={zoom >= MAX_ZOOM}
+          className="flex size-8 items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:opacity-40"
+          aria-label="Збільшити"
+        >
+          <HugeiconsIcon icon={ZoomInAreaIcon} className="size-4" />
+        </button>
+        <span className="hidden px-1 text-[11px] text-white/60 sm:inline">
+          {zoom > 1 ? "тягніть або гортайте, щоб рухати" : "клік — збільшити"}
         </span>
         <button
           type="button"

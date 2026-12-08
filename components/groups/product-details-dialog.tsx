@@ -1,22 +1,13 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import Image from "next/image";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
-  Cancel01Icon,
   ImageNotFound01Icon,
-  Refresh01Icon,
   ZoomInAreaIcon,
-  ZoomOutIcon,
 } from "@hugeicons/core-free-icons";
 
 import {
@@ -31,6 +22,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { ProductImageLightbox } from "@/components/groups/product-image-lightbox";
 import { formatPriceUah } from "@/lib/price";
 import type { Product } from "@/lib/types";
 
@@ -63,52 +55,24 @@ function Field({
   );
 }
 
-/** Слайдер и полноэкранный просмотр фотографий с зумом. */
+/** Слайдер фотографий; полноэкранный просмотр с зумом — ProductImageLightbox. */
 function ProductGallery({ images, title }: { images: string[]; title: string }) {
   const [imageIndex, setImageIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
   const [isZoomed, setIsZoomed] = useState(false);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-  } | null>(null);
-  const dragMovedRef = useRef(false);
 
   const safeIndex = images.length > 0 ? imageIndex % images.length : 0;
   const currentImage = images[safeIndex];
   const imageFailed = currentImage ? failedImages.has(currentImage) : false;
 
-  const resetZoom = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
-
-  const setZoomLevel = (next: number) => {
-    const value = Math.min(4, Math.max(1, next));
-    setZoom(value);
-    if (value <= 1) setPan({ x: 0, y: 0 });
-  };
-
-  const closeZoom = () => {
-    setIsZoomed(false);
-    resetZoom();
-    dragRef.current = null;
-  };
-
   const showPrev = () => {
     if (images.length < 2) return;
     setImageIndex((index) => (index - 1 + images.length) % images.length);
-    resetZoom();
   };
 
   const showNext = () => {
     if (images.length < 2) return;
     setImageIndex((index) => (index + 1) % images.length);
-    resetZoom();
   };
 
   const handleError = () => {
@@ -119,57 +83,6 @@ function ProductGallery({ images, title }: { images: string[]; title: string }) 
       return next;
     });
   };
-
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragMovedRef.current = false;
-    if (zoom <= 1) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = {
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: pan.x,
-      originY: pan.y,
-    };
-  };
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMovedRef.current = true;
-    setPan({ x: drag.originX + dx, y: drag.originY + dy });
-  };
-
-  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-
-  const handleImageClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (dragMovedRef.current) {
-      dragMovedRef.current = false;
-      return;
-    }
-    setZoomLevel(zoom + 0.5);
-  };
-
-  useEffect(() => {
-    if (!isZoomed) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsZoomed(false);
-        setZoom(1);
-        setPan({ x: 0, y: 0 });
-        dragRef.current = null;
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isZoomed]);
 
   return (
     <div className="relative h-72 w-full overflow-hidden rounded-lg bg-muted sm:h-full sm:min-h-80">
@@ -237,115 +150,14 @@ function ProductGallery({ images, title }: { images: string[]; title: string }) 
         </>
       ) : null}
 
-      {isZoomed && currentImage && !imageFailed && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Перегляд фото"
-              onClick={closeZoom}
-            >
-              <button
-                type="button"
-                onClick={closeZoom}
-                className="absolute top-4 right-4 z-20 flex size-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-                aria-label="Закрити перегляд"
-              >
-                <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
-              </button>
-
-              <div
-                className={`relative h-[90vh] w-[90vw] touch-none overflow-hidden ${
-                  zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
-                }`}
-                onClick={handleImageClick}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-              >
-                <div
-                  className="relative h-full w-full"
-                  style={{
-                    transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                  }}
-                >
-                  <Image
-                    src={currentImage}
-                    alt={title}
-                    fill
-                    sizes="90vw"
-                    className="pointer-events-none object-contain select-none"
-                    unoptimized
-                    draggable={false}
-                  />
-                </div>
-              </div>
-
-              {images.length > 1 ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      showPrev();
-                    }}
-                    className="absolute top-1/2 left-4 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-                    aria-label="Попереднє фото"
-                  >
-                    <HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      showNext();
-                    }}
-                    className="absolute top-1/2 right-4 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-                    aria-label="Наступне фото"
-                  >
-                    <HugeiconsIcon icon={ArrowRight01Icon} className="size-5" />
-                  </button>
-                  <span className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-xs text-white">
-                    {safeIndex + 1} / {images.length}
-                  </span>
-                </>
-              ) : null}
-
-              <div
-                className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/55 p-1 text-white backdrop-blur"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  onClick={() => setZoomLevel(zoom - 0.5)}
-                  disabled={zoom <= 1}
-                  className="flex size-8 items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:opacity-40"
-                  aria-label="Зменшити"
-                >
-                  <HugeiconsIcon icon={ZoomOutIcon} className="size-4" />
-                </button>
-                <span className="min-w-12 text-center text-xs tabular-nums">
-                  {Math.round(zoom * 100)}%
-                </span>
-                <span className="px-1 text-[11px] text-white/60">
-                  клік — збільшити
-                </span>
-                <button
-                  type="button"
-                  onClick={resetZoom}
-                  disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
-                  className="flex size-8 items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:opacity-40"
-                  aria-label="Скинути масштаб"
-                >
-                  <HugeiconsIcon icon={Refresh01Icon} className="size-4" />
-                </button>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      {isZoomed && currentImage && !imageFailed ? (
+        <ProductImageLightbox
+          images={images}
+          title={title}
+          initialIndex={safeIndex}
+          onClose={() => setIsZoomed(false)}
+        />
+      ) : null}
     </div>
   );
 }
