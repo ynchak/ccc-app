@@ -74,6 +74,7 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
       groupMixed={categories.length > 1}
       groupLinkedCount={linkedCount}
       groupChanges={changes}
+      groupProducts={members}
     />
   );
 });

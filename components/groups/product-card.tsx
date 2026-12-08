@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useMemo, useState, type DragEvent, type MouseEvent } from "react";
 import { cn } from "cn";
 import Image from "next/image";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -31,8 +31,14 @@ import {
 import { ProductImageLightbox } from "@/components/groups/product-image-lightbox";
 import { PRODUCT_DRAG_TYPE, setDragIds } from "@/lib/dnd";
 import { cardImageUrl } from "@/lib/product-images";
-import { gomerProductUrl, rozetkaProductUrl } from "@/lib/product-links";
+import {
+  gomerGroupLinks,
+  gomerProductUrl,
+  rozetkaProductUrl,
+  type GomerSourceLink,
+} from "@/lib/product-links";
 import { formatPriceUah } from "@/lib/price";
+import { productsLabel } from "@/lib/plural";
 import { useAppStore } from "@/lib/store/app-store";
 import type { Product } from "@/lib/types";
 import { productCategoryTitle } from "@/lib/product";
@@ -59,6 +65,7 @@ export const ProductCard = memo(function ProductCard({
   groupMixed = false,
   groupLinkedCount = 0,
   groupChanges,
+  groupProducts,
 }: {
   product: Product;
   onMove?: (product: Product) => void;
@@ -73,6 +80,8 @@ export const ProductCard = memo(function ProductCard({
   groupLinkedCount?: number;
   /** Подписи изменений группы относительно файла; пусто — группа не менялась. */
   groupChanges?: readonly string[];
+  /** Все товары группы: кнопка Gomer открывает их, а не только первый. */
+  groupProducts?: readonly Product[];
 }) {
   const appSelected = useAppStore((s) =>
     s.selectedProductIds.has(product.id),
@@ -107,7 +116,20 @@ export const ProductCard = memo(function ProductCard({
       ? currentImage
       : cardImageUrl(currentImage)
     : "";
-  const gomerUrl = gomerProductUrl(product);
+  const gomerLinks: GomerSourceLink[] = useMemo(() => {
+    if (groupProducts) return gomerGroupLinks(groupProducts);
+    const url = gomerProductUrl(product);
+    return url
+      ? [{ sourceId: product.gomerSyncSourceId.trim(), url, count: 1 }]
+      : [];
+  }, [groupProducts, product]);
+  const gomerUrl = gomerLinks[0]?.url ?? null;
+  const gomerCount = gomerLinks.reduce((sum, link) => sum + link.count, 0);
+  const gomerTitle = !groupProducts
+    ? "Відкрити товар у Gomer"
+    : gomerLinks.length > 1
+      ? `Відкрити в Gomer ${productsLabel(gomerCount)} з ${gomerLinks.length} джерел — кожне в окремій вкладці`
+      : `Відкрити в Gomer ${productsLabel(gomerCount)} групи`;
   const rozetkaUrl = rozetkaProductUrl(product.goodsId);
   const price = product.goodsPrice?.trim()
     ? formatPriceUah(product.goodsPrice)
@@ -559,13 +581,23 @@ export const ProductCard = memo(function ProductCard({
               href={gomerUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={(event) => {
+                if (gomerLinks.length < 2) return;
+                // Несколько источников — по вкладке на каждый. Браузер может
+                // спросить разрешение на всплывающие окна для сайта.
+                event.preventDefault();
+                for (const link of gomerLinks) {
+                  window.open(link.url, "_blank", "noreferrer");
+                }
+              }}
               className={cn(
                 buttonVariants({ variant: "outline", size: "xs" }),
                 "border-orange-500/30 bg-orange-500/15 text-orange-950 hover:bg-orange-500/25 hover:text-orange-950 dark:border-orange-400/30 dark:bg-orange-400/15 dark:text-orange-50 dark:hover:bg-orange-400/25",
               )}
-              title="Відкрити товар у Gomer"
+              title={gomerTitle}
             >
               Gomer
+              {gomerLinks.length > 1 ? ` ×${gomerLinks.length}` : ""}
             </a>
           ) : (
             <span
