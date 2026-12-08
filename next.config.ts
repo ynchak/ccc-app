@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Значок dev-режима по умолчанию слева внизу перекрывает низ сайдбара.
-  devIndicators: { position: "bottom-right" },
+  // Значок dev-режима в любом углу перекрывает элементы интерфейса (низ
+  // сайдбара, пагинацию, экспорт). Ошибки Next показывает и без него.
+  devIndicators: false,
   experimental: {
     agentFeedback: true,
   },

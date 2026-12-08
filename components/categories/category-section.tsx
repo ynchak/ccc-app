@@ -196,6 +196,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                   totalItems={groupsPage.totalItems}
                   pageSize={groupPageSize}
                   showPageSize={false}
+                  hideWhenSinglePage
                   itemsLabel="Групи"
                   onPageChange={(page) => onGroupPageChange(section.id, page)}
                   onPageSizeChange={(size) =>

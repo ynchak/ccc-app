@@ -2,28 +2,62 @@
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowLeftDoubleIcon,
   ArrowRight01Icon,
   ArrowRightDoubleIcon,
 } from "@hugeicons/core-free-icons";
 
-import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  PAGE_SIZE_OPTIONS,
-  type PageSize,
-} from "@/lib/pagination";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { PAGE_SIZE_OPTIONS, type PageSize } from "@/lib/pagination";
 
 /**
- * Управление страницами списка групп.
+ * До стольких страниц список в меню удобен (он прокручивается); дальше
+ * остаются стрелки и «в начало / в конец».
+ */
+const MAX_LISTED_PAGES = 200;
+
+const STEP_BUTTON =
+  "flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-35";
+
+function StepButton({
+  icon,
+  label,
+  disabled,
+  onClick,
+}: {
+  icon: typeof ArrowLeft01Icon;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={STEP_BUTTON}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+    >
+      <HugeiconsIcon icon={icon} className="size-4" />
+    </button>
+  );
+}
+
+/**
+ * Страницы списка: счётчик слева, справа компактный блок «‹ 1 з 2 ›».
+ * Клик по номеру открывает меню с переходом на страницу и размером страницы.
  */
 export function GroupPagination({
   page,
@@ -34,6 +68,7 @@ export function GroupPagination({
   pageSize,
   showPageSize = true,
   itemsLabel = "Групи",
+  hideWhenSinglePage = false,
   onPageChange,
   onPageSizeChange,
 }: {
@@ -45,90 +80,145 @@ export function GroupPagination({
   pageSize: PageSize;
   showPageSize?: boolean;
   itemsLabel?: string;
+  /** Для нижней полосы: при одной странице она ничего не даёт. */
+  hideWhenSinglePage?: boolean;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: PageSize) => void;
 }) {
   if (totalItems === 0) return null;
+  if (hideWhenSinglePage && totalPages <= 1) return null;
+
+  // «В начало» и «в конец» нужны, только когда стрелками долго листать.
+  const showEdges = totalPages > 3;
+  const listPages = totalPages > 1 && totalPages <= MAX_LISTED_PAGES;
+  const hasMenu = listPages || showPageSize;
+
+  const pageLabel = (
+    <>
+      <span className="font-medium text-foreground tabular-nums">{page}</span>
+      <span className="text-muted-foreground"> з {totalPages}</span>
+    </>
+  );
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-2 text-sm">
-      <span className="text-muted-foreground">
+    <div className="flex items-center gap-4 py-2 text-sm">
+      <span className="text-muted-foreground tabular-nums">
         {itemsLabel} {start}–{end} з {totalItems}
       </span>
 
-      {showPageSize ? (
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-muted-foreground">На сторінці</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={(value) =>
-              onPageSizeChange(Number(value) as PageSize)
-            }
-          >
-            <SelectTrigger size="sm" className="w-20">
-              <SelectValue>{(value: string | null) => value ?? "50"}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {PAGE_SIZE_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={String(option)}>
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
-
-      <div
-        className={`flex items-center gap-1 ${showPageSize ? "" : "ml-auto"}`}
-      >
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={() => onPageChange(1)}
+      <div className="ml-auto inline-flex items-center gap-0.5 rounded-[10px] bg-foreground/[0.05] p-0.5">
+        {showEdges ? (
+          <StepButton
+            icon={ArrowLeftDoubleIcon}
+            label="Перша сторінка"
+            disabled={page <= 1}
+            onClick={() => onPageChange(1)}
+          />
+        ) : null}
+        <StepButton
+          icon={ArrowLeft01Icon}
+          label="Попередня сторінка"
           disabled={page <= 1}
-          aria-label="Перша сторінка"
-          title="Перша сторінка"
-        >
-          <HugeiconsIcon icon={ArrowLeftDoubleIcon} />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
           onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
-          aria-label="Попередня сторінка"
-          title="Попередня сторінка"
-        >
-          <HugeiconsIcon icon={ArrowLeft01Icon} />
-        </Button>
+        />
 
-        <span className="min-w-28 px-2 text-center text-muted-foreground">
-          Сторінка {page} з {totalPages}
-        </span>
+        {hasMenu ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="flex h-7 items-center gap-1 rounded-lg px-2 transition-colors outline-none hover:bg-foreground/[0.06] focus-visible:ring-3 focus-visible:ring-ring/40 data-popup-open:bg-foreground/[0.06]"
+              aria-label={`Сторінка ${page} з ${totalPages}`}
+              title="Сторінки"
+            >
+              {pageLabel}
+              <HugeiconsIcon
+                icon={ArrowDown01Icon}
+                className="size-3.5 text-muted-foreground"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="min-w-44"
+            >
+              {showPageSize ? (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>На сторінці</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={String(pageSize)}
+                    onValueChange={(value) =>
+                      onPageSizeChange(Number(value) as PageSize)
+                    }
+                  >
+                    {PAGE_SIZE_OPTIONS.map((option) => (
+                      <DropdownMenuRadioItem
+                        key={option}
+                        value={String(option)}
+                        closeOnClick
+                      >
+                        <span className="tabular-nums">{option}</span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              ) : null}
+              {listPages && showPageSize ? <DropdownMenuSeparator /> : null}
 
-        <Button
-          variant="outline"
-          size="icon-sm"
+              {listPages ? (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Сторінка</DropdownMenuLabel>
+                  {/* Прокручивается только список страниц. */}
+                  <DropdownMenuRadioGroup
+                    className="max-h-64 overflow-y-auto"
+                    value={String(page)}
+                    onValueChange={(value) => onPageChange(Number(value))}
+                  >
+                    {Array.from({ length: totalPages }, (_, index) => {
+                      const number = index + 1;
+                      const from = index * pageSize + 1;
+                      const to = Math.min(totalItems, number * pageSize);
+                      return (
+                        <DropdownMenuRadioItem
+                          key={number}
+                          value={String(number)}
+                          closeOnClick
+                          // Текущая страница сразу видна в длинном списке.
+                          ref={
+                            number === page
+                              ? (element: HTMLElement | null) =>
+                                  element?.scrollIntoView({ block: "nearest" })
+                              : undefined
+                          }
+                        >
+                          <span className="tabular-nums">{number}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {from}–{to}
+                          </span>
+                        </DropdownMenuRadioItem>
+                      );
+                    })}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              ) : null}
+
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span className="flex h-7 items-center px-2">{pageLabel}</span>
+        )}
+
+        <StepButton
+          icon={ArrowRight01Icon}
+          label="Наступна сторінка"
+          disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
-          aria-label="Наступна сторінка"
-          title="Наступна сторінка"
-        >
-          <HugeiconsIcon icon={ArrowRight01Icon} />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={() => onPageChange(totalPages)}
-          disabled={page >= totalPages}
-          aria-label="Остання сторінка"
-          title="Остання сторінка"
-        >
-          <HugeiconsIcon icon={ArrowRightDoubleIcon} />
-        </Button>
+        />
+        {showEdges ? (
+          <StepButton
+            icon={ArrowRightDoubleIcon}
+            label="Остання сторінка"
+            disabled={page >= totalPages}
+            onClick={() => onPageChange(totalPages)}
+          />
+        ) : null}
       </div>
     </div>
   );

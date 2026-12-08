@@ -852,6 +852,7 @@ export function CategoryApp() {
                   totalItems={categoryPage.totalItems}
                   pageSize={pageSize}
                   showPageSize={false}
+                  hideWhenSinglePage
                   itemsLabel="Категорії"
                   onPageChange={setCategoryPage}
                   onPageSizeChange={setCategoryPageSize}

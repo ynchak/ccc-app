@@ -822,6 +822,7 @@ export function AppShell() {
                   totalItems={pageData.totalItems}
                   pageSize={pageSize}
                   showPageSize={false}
+                  hideWhenSinglePage
                   onPageChange={setPage}
                   onPageSizeChange={setPageSize}
                 />
