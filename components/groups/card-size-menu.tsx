@@ -32,7 +32,7 @@ export function CardSizeMenu({
             variant="ghost"
             size="icon"
             aria-label="Ширина карток"
-            title={`Картки: ${value}px`}
+            title={`Картки: від ${value}px`}
           />
         }
       >
@@ -46,7 +46,7 @@ export function CardSizeMenu({
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3 text-sm">
             <span>Ширина картки</span>
-            <span className="tabular-nums text-muted-foreground">{value} px</span>
+            <span className="tabular-nums text-muted-foreground">від {value} px</span>
           </div>
           <input
             type="range"
@@ -58,6 +58,9 @@ export function CardSizeMenu({
             className="h-2 w-full cursor-pointer accent-primary"
             aria-label="Ширина картки в пікселях"
           />
+          <p className="text-xs text-muted-foreground">
+            Картки розтягуються, щоб заповнити ряд без порожнечі.
+          </p>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>{CARD_WIDTH_MIN} px</span>
             <span>{CARD_WIDTH_MAX} px</span>

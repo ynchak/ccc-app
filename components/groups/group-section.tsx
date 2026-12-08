@@ -429,7 +429,7 @@ export const GroupSection = memo(function GroupSection({
         {isExpanded ? (
           <CardContent id={`group-content-${group.id}`} className="py-3">
             {products.length > 0 ? (
-              <div className="grid gap-3" style={cardGridStyle(cardSize)}>
+              <div className="grid gap-x-3 gap-y-5" style={cardGridStyle(cardSize)}>
                 {products.map((product) => (
                   <ProductCard
                     key={product.id}

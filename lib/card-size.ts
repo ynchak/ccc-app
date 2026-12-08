@@ -39,10 +39,12 @@ export function isCardWidth(value: unknown): value is CardWidth {
   );
 }
 
-/** CSS-сетка карточек с выбранной шириной. */
+/**
+ * CSS-сетка карточек. Ширина — минимальная: колонок столько, сколько
+ * помещается, а остаток ряда делится поровну, без пустоты справа.
+ */
 export function cardGridStyle(width: CardWidth): CSSProperties {
   return {
-    gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${width}px), ${width}px))`,
-    justifyContent: "start",
+    gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${width}px), 1fr))`,
   };
 }

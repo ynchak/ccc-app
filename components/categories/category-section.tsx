@@ -171,7 +171,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
               ) : null}
 
               <div
-                className={`grid gap-2 ${showPagination ? "mt-2" : ""}`}
+                className={`grid gap-x-3 gap-y-5 ${showPagination ? "mt-2" : ""}`}
                 style={cardGridStyle(cardSize)}
               >
                 {visibleClusters.map((cluster: CategoryCluster) => (

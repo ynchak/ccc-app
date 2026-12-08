@@ -22,9 +22,8 @@ test("ширина карточки округляется до шага 10 и �
   assert.equal(normalizeCardWidth("bad"), DEFAULT_CARD_WIDTH);
 });
 
-test("сетка использует выбранную ширину", () => {
+test("сетка: выбранная ширина минимальная, колонки заполняют ряд", () => {
   assert.deepEqual(cardGridStyle(250), {
-    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 250px), 250px))",
-    justifyContent: "start",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 250px), 1fr))",
   });
 });

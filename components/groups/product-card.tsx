@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { cn } from "cn";
 import Image from "next/image";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -18,7 +18,7 @@ import {
 } from "@hugeicons/core-free-icons";
 
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
@@ -47,11 +47,58 @@ import { productCategoryTitle } from "@/lib/product";
 const GLASS =
   "bg-background/75 text-foreground shadow-e1 ring-1 ring-hairline backdrop-blur-md backdrop-saturate-150";
 
+/** Небольшая кнопка-«таблетка» поверх фото. */
+const PILL =
+  "inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-medium transition-[background-color,scale] outline-none hover:bg-background/90 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95";
+
 /** Скрываем второстепенные контролы до наведения (только там, где есть hover). */
 const REVEAL =
   "transition-opacity duration-200 [@media(hover:hover)]:opacity-0 group-hover/product:opacity-100 group-focus-within/product:opacity-100 group-has-[[aria-expanded=true]]/product:opacity-100";
 
 /** Режим отображения карточки. */
+/**
+ * Строка значений через «·». Точка рисуется перед каждым значением и
+ * уходит за левый край контейнера, если значение начинает новую строку —
+ * так перенос не оставляет «висящих» точек.
+ */
+function DotList({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("min-w-0 overflow-hidden text-xs", className)}>
+      <div className="-ml-3 flex flex-wrap items-center gap-y-0.5">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DotItem({
+  title,
+  className,
+  children,
+}: {
+  title?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "relative flex min-w-0 max-w-full items-center gap-1 pl-3 before:absolute before:left-1 before:text-muted-foreground/50 before:content-['·']",
+        className,
+      )}
+      title={title}
+    >
+      {children}
+    </span>
+  );
+}
+
 export type ProductCardMode = "product" | "group" | "embedded" | "preview";
 
 /**
@@ -412,7 +459,7 @@ export const ProductCard = memo(function ProductCard({
 
             <span
               className={cn(
-                "pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full px-2 py-0.5 text-xs text-muted-foreground tabular-nums",
+                "pointer-events-none absolute right-2 bottom-2 z-10 rounded-full px-2 py-0.5 text-xs text-muted-foreground tabular-nums",
                 GLASS,
               )}
             >
@@ -420,6 +467,84 @@ export const ProductCard = memo(function ProductCard({
             </span>
           </>
         ) : null}
+
+        {/*
+          Действия лежат на фото стеклянными «таблетками» и появляются при
+          наведении: так в карточке на ряд меньше, а размытие работает.
+        */}
+        <div
+          className={cn(
+            "absolute bottom-2 left-2 z-10 flex items-center gap-1",
+            REVEAL,
+          )}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {onDetails ? (
+            <button
+              type="button"
+              onClick={() => onDetails(product)}
+              className={cn(PILL, "w-6 justify-center px-0", GLASS)}
+              aria-label="Деталі товару"
+              title="Деталі товару"
+            >
+              <HugeiconsIcon icon={InformationCircleIcon} className="size-3.5" />
+            </button>
+          ) : null}
+
+          {gomerUrl ? (
+            <a
+              href={gomerUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(event) => {
+                if (gomerLinks.length < 2) return;
+                // Несколько источников — по вкладке на каждый. Браузер может
+                // спросить разрешение на всплывающие окна для сайта.
+                event.preventDefault();
+                for (const link of gomerLinks) {
+                  window.open(link.url, "_blank", "noreferrer");
+                }
+              }}
+              className={cn(
+                PILL,
+                GLASS,
+                "text-orange-700 dark:text-orange-300",
+              )}
+              title={gomerTitle}
+            >
+              Gomer
+              {gomerLinks.length > 1 ? ` ×${gomerLinks.length}` : ""}
+            </a>
+          ) : (
+            <span
+              className={cn(
+                PILL,
+                GLASS,
+                "cursor-default text-orange-700/40 hover:bg-background/75 dark:text-orange-300/40",
+              )}
+              title="Немає gomer_sync_source_id"
+            >
+              Gomer
+            </span>
+          )}
+
+          {rozetkaUrl ? (
+            <a
+              href={rozetkaUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(
+                PILL,
+                GLASS,
+                "text-emerald-700 dark:text-emerald-300",
+              )}
+              title="Відкрити товар на Rozetka"
+            >
+              RZ
+            </a>
+          ) : null}
+        </div>
 
         {images.length === 0 ? (
           <span
@@ -433,7 +558,7 @@ export const ProductCard = memo(function ProductCard({
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+      <div className="flex flex-1 flex-col gap-2 p-3">
         <p
           className="line-clamp-3 text-[0.8125rem] leading-snug font-medium break-words"
           title={product.goodsTitle}
@@ -473,91 +598,25 @@ export const ProductCard = memo(function ProductCard({
           </div>
         ) : null}
 
-        {product.goodsId || isEmbedded ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-            {product.goodsId ? (
-              <span className="tabular-nums" title="goods_id">
-                ID {product.goodsId}
-              </span>
+        {/* Признаки варианта одной строкой: «S · 170 · Белый». */}
+        {product.size || product.height || product.color ? (
+          <DotList className="text-foreground">
+            {product.size ? (
+              <DotItem title={`Розмір: ${product.size}`}>
+                <span className="truncate">{product.size}</span>
+              </DotItem>
             ) : null}
-            {isEmbedded ? (
-              <Badge variant="secondary" className="max-w-full truncate">
-                {productCategoryTitle(product)}
-              </Badge>
+            {product.height ? (
+              <DotItem title={`Зріст: ${product.height}`}>
+                <span className="truncate">{product.height}</span>
+              </DotItem>
             ) : null}
-          </div>
-        ) : null}
-
-        {price ? (
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs text-muted-foreground">Ціна</span>
-            <span
-              className="text-sm font-semibold tabular-nums text-foreground"
-              title={product.goodsPrice}
-            >
-              {price}
-            </span>
-          </div>
-        ) : null}
-
-        {product.producersTitle || product.sellerTitle ? (
-          <p className="flex min-w-0 items-center gap-1.5 text-xs">
-            {product.producersTitle ? (
-              <span
-                className="truncate font-medium text-foreground"
-                title={`Бренд: ${product.producersTitle}`}
-              >
-                {product.producersTitle}
-              </span>
-            ) : null}
-            {product.sellerTitle &&
-            product.sellerTitle !== product.producersTitle ? (
-              <>
-                {product.producersTitle ? (
-                  <span className="text-muted-foreground/60">·</span>
-                ) : null}
-                <span
-                  className="truncate text-muted-foreground"
-                  title={`Продавець: ${product.sellerTitle}`}
-                >
-                  {product.sellerTitle}
-                </span>
-              </>
-            ) : null}
-          </p>
-        ) : null}
-
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-muted/80 px-2.5 py-2 text-xs empty:hidden">
-          {product.size ? (
-            <>
-              <dt className="text-muted-foreground">Розмір</dt>
-              <dd className="truncate text-foreground" title={product.size}>
-                {product.size}
-              </dd>
-            </>
-          ) : null}
-
-          {product.height ? (
-            <>
-              <dt className="text-muted-foreground">Зріст</dt>
-              <dd
-                className="truncate text-foreground"
-                title={product.height}
-              >
-                {product.height}
-              </dd>
-            </>
-          ) : null}
-
-          {product.color ? (
-            <>
-              <dt className="text-muted-foreground">Колір</dt>
-              <dd
-                className="flex min-w-0 items-center gap-1 text-foreground"
+            {product.color ? (
+              <DotItem
                 title={
                   product.colorSource === "suggested"
-                    ? `${product.color} (запропоновано)`
-                    : product.color
+                    ? `Колір: ${product.color} (запропоновано)`
+                    : `Колір: ${product.color}`
                 }
               >
                 <span className="truncate">{product.color}</span>
@@ -570,100 +629,58 @@ export const ProductCard = memo(function ProductCard({
                     ШІ
                   </Badge>
                 ) : null}
-              </dd>
-            </>
-          ) : null}
-        </dl>
+              </DotItem>
+            ) : null}
+          </DotList>
+        ) : null}
 
-        {product.goodsArticle ? (
+        {price ? (
           <p
-            className="truncate text-xs text-muted-foreground/80"
-            title={product.goodsArticle}
+            className="text-sm font-semibold tabular-nums text-foreground"
+            title={`Ціна: ${product.goodsPrice}`}
           >
-            {product.goodsArticle}
+            {price}
           </p>
         ) : null}
 
-        <div
-          className="mt-auto flex flex-wrap items-center gap-1.5 pt-0.5"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          {isGroup && onOpenGroup ? (
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={() => onOpenGroup()}
-            >
-              <HugeiconsIcon icon={UnfoldMoreIcon} data-icon="inline-start" />
-              Відкрити групу
-            </Button>
-          ) : null}
+        {/* Служебные данные одной приглушённой строкой. */}
+        {product.goodsId ||
+        product.producersTitle ||
+        product.sellerTitle ||
+        product.goodsArticle ||
+        isEmbedded ? (
+          <DotList className="text-muted-foreground">
+            {product.goodsId ? (
+              <DotItem title={`goods_id: ${product.goodsId}`}>
+                <span className="truncate tabular-nums">{product.goodsId}</span>
+              </DotItem>
+            ) : null}
+            {product.producersTitle ? (
+              <DotItem title={`Бренд: ${product.producersTitle}`}>
+                <span className="truncate">{product.producersTitle}</span>
+              </DotItem>
+            ) : null}
+            {product.sellerTitle &&
+            product.sellerTitle !== product.producersTitle ? (
+              <DotItem title={`Продавець: ${product.sellerTitle}`}>
+                <span className="truncate">{product.sellerTitle}</span>
+              </DotItem>
+            ) : null}
+            {product.goodsArticle ? (
+              <DotItem title={`Артикул: ${product.goodsArticle}`}>
+                <span className="truncate">{product.goodsArticle}</span>
+              </DotItem>
+            ) : null}
+            {isEmbedded ? (
+              <DotItem>
+                <Badge variant="secondary" className="max-w-full truncate">
+                  {productCategoryTitle(product)}
+                </Badge>
+              </DotItem>
+            ) : null}
+          </DotList>
+        ) : null}
 
-          {onDetails ? (
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={() => onDetails(product)}
-            >
-              <HugeiconsIcon
-                icon={InformationCircleIcon}
-                data-icon="inline-start"
-              />
-              Деталі
-            </Button>
-          ) : null}
-
-          {gomerUrl ? (
-            <a
-              href={gomerUrl}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(event) => {
-                if (gomerLinks.length < 2) return;
-                // Несколько источников — по вкладке на каждый. Браузер может
-                // спросить разрешение на всплывающие окна для сайта.
-                event.preventDefault();
-                for (const link of gomerLinks) {
-                  window.open(link.url, "_blank", "noreferrer");
-                }
-              }}
-              className={cn(
-                buttonVariants({ variant: "secondary", size: "xs" }),
-                "bg-orange-400/10 text-orange-800/80 hover:bg-orange-400/18 dark:bg-orange-300/10 dark:text-orange-200/85 dark:hover:bg-orange-300/18",
-              )}
-              title={gomerTitle}
-            >
-              Gomer
-              {gomerLinks.length > 1 ? ` ×${gomerLinks.length}` : ""}
-            </a>
-          ) : (
-            <span
-              className={cn(
-                buttonVariants({ variant: "secondary", size: "xs" }),
-                "cursor-default bg-orange-400/6 text-orange-800/40 hover:bg-orange-400/6 dark:bg-orange-300/6 dark:text-orange-200/40",
-              )}
-              title="Немає gomer_sync_source_id"
-            >
-              Gomer
-            </span>
-          )}
-
-          {rozetkaUrl ? (
-            <a
-              href={rozetkaUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(
-                buttonVariants({ variant: "secondary", size: "xs" }),
-                "bg-emerald-400/10 text-emerald-800/80 hover:bg-emerald-400/18 dark:bg-emerald-300/10 dark:text-emerald-200/85 dark:hover:bg-emerald-300/18",
-              )}
-              title="Відкрити товар на Rozetka"
-            >
-              RZ
-            </a>
-          ) : null}
-        </div>
       </div>
 
       {lightboxOpen && images.length > 0 ? (
