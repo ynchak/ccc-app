@@ -147,6 +147,8 @@ export interface CategoryCluster {
   targetCategoryTitle: string | null;
   /** Кластер изменён вручную. */
   manual?: boolean;
+  /** Состав группы менялся: объединение, разделение или отделение товаров. */
+  regrouped?: boolean;
 }
 
 /** Кластер до записи в БД. */

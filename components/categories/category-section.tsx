@@ -108,8 +108,12 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             </Badge>
           ) : null}
           {section.changedCount > 0 ? (
-            <Badge variant="secondary">
-              {section.changedCount} перенесено
+            <Badge
+              variant="outline"
+              className="border-primary/30 bg-primary/10 text-foreground"
+              title="Групи, змінені відносно файлу"
+            >
+              {section.changedCount} змінено з {section.groupCount}
             </Badge>
           ) : null}
         </button>

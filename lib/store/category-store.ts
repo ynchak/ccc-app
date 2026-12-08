@@ -107,11 +107,31 @@ export interface ClusterCategoryCount {
   count: number;
 }
 
+/** Что именно изменилось в кластере относительно исходного файла. */
+export type ClusterChangeKind = "category" | "title" | "color" | "regrouped";
+
+/** Порядок и подписи видов изменений для карточки. */
+export const CLUSTER_CHANGE_LABELS: Record<ClusterChangeKind, string> = {
+  category: "категорія",
+  title: "назва",
+  color: "колір",
+  regrouped: "склад",
+};
+
+const CHANGE_ORDER: ClusterChangeKind[] = [
+  "category",
+  "title",
+  "color",
+  "regrouped",
+];
+
 /** Производные данные кластера, которые нужны экрану и счётчикам. */
 interface ClusterStats {
   categories: ClusterCategoryCount[];
-  /** Сколько товаров изменят категорию или название. */
+  /** Сколько товаров изменят категорию, название или цвет. */
   changedProducts: number;
+  /** Виды изменений кластера в порядке CHANGE_ORDER. */
+  changes: ClusterChangeKind[];
 }
 
 /**
@@ -139,6 +159,8 @@ function clusterStats(
 
   const counts = new Map<string, ClusterCategoryCount>();
   let changedProducts = 0;
+  const kinds = new Set<ClusterChangeKind>();
+  if (cluster.regrouped) kinds.add("regrouped");
   for (const productId of cluster.productIds) {
     const product = products.get(productId);
     if (!product) continue;
@@ -152,7 +174,13 @@ function clusterStats(
         count: 1,
       });
     }
-    if (isProductChanged(cluster, product)) changedProducts++;
+    const categoryChanged = isCategoryChanged(cluster, product);
+    const titleChanged = isTitleChanged(product);
+    const colorChanged = isColorChanged(product);
+    if (categoryChanged) kinds.add("category");
+    if (titleChanged) kinds.add("title");
+    if (colorChanged) kinds.add("color");
+    if (categoryChanged || titleChanged || colorChanged) changedProducts++;
   }
 
   const stats: ClusterStats = {
@@ -160,6 +188,7 @@ function clusterStats(
       compareUk(a.title, b.title),
     ),
     changedProducts,
+    changes: CHANGE_ORDER.filter((kind) => kinds.has(kind)),
   };
   byCluster.set(cluster, stats);
   return stats;
@@ -208,27 +237,52 @@ export function isCategoryChanged(
   );
 }
 
-/** Изменится ли у товара категория или название относительно исходных. */
+/** Отличается ли название товара (рус. или укр.) от исходного. */
+function isTitleChanged(product: Product): boolean {
+  return (
+    product.goodsTitle !== (product.originalGoodsTitle ?? product.goodsTitle) ||
+    product.goodsTitleUk !==
+      (product.originalGoodsTitleUk ?? product.goodsTitleUk)
+  );
+}
+
+/**
+ * Отличается ли цвет от исходного. Сравнение то же, что в экспорте
+ * (lib/export/change-rows.ts), чтобы счётчики совпадали с файлом.
+ */
+function isColorChanged(product: Product): boolean {
+  return product.color !== (product.originalColor ?? null);
+}
+
+/** Изменится ли у товара категория, название или цвет относительно исходных. */
 export function isProductChanged(
   cluster: CategoryCluster,
   product: Product,
 ): boolean {
-  const titleChanged =
-    product.goodsTitle !== (product.originalGoodsTitle ?? product.goodsTitle) ||
-    product.goodsTitleUk !==
-      (product.originalGoodsTitleUk ?? product.goodsTitleUk);
-  return isCategoryChanged(cluster, product) || titleChanged;
+  return (
+    isCategoryChanged(cluster, product) ||
+    isTitleChanged(product) ||
+    isColorChanged(product)
+  );
 }
 
-/** Менялась ли категория кластера или название любого товара относительно исходной. */
+/** Что изменилось в кластере; пустой список — кластер как в исходном файле. */
+export function clusterChanges(
+  cluster: CategoryCluster,
+  products: Map<number, Product>,
+): ClusterChangeKind[] {
+  return clusterStats(cluster, products).changes;
+}
+
+/** Отличается ли кластер от исходного: товары или состав группы. */
 export function isClusterChanged(
   cluster: CategoryCluster,
   products: Map<number, Product>,
 ): boolean {
-  return clusterStats(cluster, products).changedProducts > 0;
+  return clusterStats(cluster, products).changes.length > 0;
 }
 
-/** Сколько товаров кластера изменят категорию или название. */
+/** Сколько товаров кластера изменят категорию, название или цвет. */
 export function changedProductsCount(
   clusters: Iterable<CategoryCluster>,
   products: Map<number, Product>,
@@ -946,6 +1000,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         targetCategoryId: null,
         targetCategoryTitle: null,
         manual: true,
+        regrouped: true,
       });
       order++;
       number++;
@@ -1004,6 +1059,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       title: clusterTitle(remaining, state.products),
       productIds: sortProductIds(remaining, state.products),
       manual: true,
+      regrouped: true,
     };
 
     let order = nextClusterOrder(state.clusters);
@@ -1018,6 +1074,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         targetCategoryId: null,
         targetCategoryTitle: null,
         manual: true,
+        regrouped: true,
       });
       order++;
       number++;
@@ -1086,6 +1143,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       targetCategoryId,
       targetCategoryTitle,
       manual: true,
+      regrouped: true,
     };
 
     await putCategoryClusters([updated]);

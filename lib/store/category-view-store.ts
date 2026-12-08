@@ -10,10 +10,14 @@ import type { PageSize } from "@/lib/pagination";
 /** Количество категорий на странице по умолчанию. */
 export const CATEGORY_PAGE_SIZE_DEFAULT: PageSize = 25;
 
+/** Какие группы показывать по признаку изменений. */
+export type ChangeFilter = "all" | "changed" | "unchanged";
+
 /** Сохраняемое состояние экрана категорий для одного файла. */
 export interface CategoryViewState {
   collapsedSections: string[];
   categoryFilter: string | null;
+  changeFilter: ChangeFilter;
   search: string;
   scrollTop: number;
   groupPages: Record<string, number>;
@@ -25,6 +29,7 @@ export interface CategoryViewState {
 const DEFAULT_VIEW: CategoryViewState = {
   collapsedSections: [],
   categoryFilter: null,
+  changeFilter: "all",
   search: "",
   scrollTop: 0,
   groupPages: {},

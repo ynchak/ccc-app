@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import type { CardWidth } from "@/lib/card-size";
+import type { ChangeFilter } from "@/lib/store/category-view-store";
 import type { CategoryRef } from "@/lib/types";
 
 function MenuCheck({ checked }: { checked: boolean }) {
@@ -37,6 +38,12 @@ function MenuCheck({ checked }: { checked: boolean }) {
     </span>
   );
 }
+
+const CHANGE_FILTER_LABELS: Record<ChangeFilter, string> = {
+  all: "Усі групи",
+  changed: "Змінені",
+  unchanged: "Не змінені",
+};
 
 /** Контролы хедера для потока категорий. */
 export function CategoryHeaderControls({
@@ -59,6 +66,10 @@ export function CategoryHeaderControls({
   categories,
   categoryFilter,
   onCategoryFilterChange,
+  changeFilter,
+  onChangeFilterChange,
+  changedClusters,
+  totalClusters,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -79,7 +90,23 @@ export function CategoryHeaderControls({
   categories: (CategoryRef & { count?: number })[];
   categoryFilter: string | null;
   onCategoryFilterChange: (value: string | null) => void;
+  changeFilter: ChangeFilter;
+  onChangeFilterChange: (value: ChangeFilter) => void;
+  changedClusters: number;
+  totalClusters: number;
 }) {
+  const changeCounts: Record<ChangeFilter, number> = {
+    all: totalClusters,
+    changed: changedClusters,
+    unchanged: totalClusters - changedClusters,
+  };
+  const filterActive = categoryFilter !== null || changeFilter !== "all";
+  const categoryTitle =
+    categoryFilter === null
+      ? "Усі категорії"
+      : (categories.find((category) => category.id === categoryFilter)
+          ?.title ?? categoryFilter);
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-40 flex-1">
@@ -110,21 +137,33 @@ export function CategoryHeaderControls({
         <DropdownMenuTrigger
           render={
             <Button
-              variant={categoryFilter !== null ? "secondary" : "outline"}
+              variant={filterActive ? "secondary" : "outline"}
               size="icon"
-              aria-label="Фільтр за категорією"
-              title={
-                categoryFilter === null
-                  ? "Усі категорії"
-                  : categories.find((category) => category.id === categoryFilter)
-                      ?.title ?? categoryFilter
-              }
+              aria-label="Фільтр груп"
+              title={`${categoryTitle} · ${CHANGE_FILTER_LABELS[changeFilter]}`}
             />
           }
         >
           <HugeiconsIcon icon={FilterIcon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56 max-w-80">
+          <DropdownMenuGroup>
+            {(Object.keys(CHANGE_FILTER_LABELS) as ChangeFilter[]).map(
+              (value) => (
+                <DropdownMenuItem
+                  key={value}
+                  onClick={() => onChangeFilterChange(value)}
+                >
+                  <MenuCheck checked={changeFilter === value} />
+                  <span className="truncate">{CHANGE_FILTER_LABELS[value]}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    {changeCounts[value]}
+                  </span>
+                </DropdownMenuItem>
+              ),
+            )}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => onCategoryFilterChange(null)}>
               <MenuCheck checked={categoryFilter === null} />

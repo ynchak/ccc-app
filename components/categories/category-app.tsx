@@ -64,6 +64,7 @@ import {
   CATEGORY_PAGE_SIZE_DEFAULT,
   useCategoryView,
   useCategoryViewStore,
+  type ChangeFilter,
 } from "@/lib/store/category-view-store";
 import { matchesGroupQuery } from "@/lib/product";
 import { notify } from "@/lib/store/toast-store";
@@ -186,6 +187,7 @@ export function CategoryApp() {
   const updateView = useCategoryViewStore((state) => state.updateView);
   const search = view.search;
   const categoryFilter = view.categoryFilter;
+  const changeFilter = view.changeFilter;
   const groupPages = view.groupPages ?? {};
   const groupPageSizes = view.groupPageSizes ?? {};
   const page = view.page ?? 1;
@@ -252,6 +254,11 @@ export function CategoryApp() {
         });
       }
     },
+    [updateView, viewKey],
+  );
+  const setChangeFilter = useCallback(
+    (value: ChangeFilter) =>
+      updateView(viewKey, { changeFilter: value, page: 1, groupPages: {} }),
     [updateView, viewKey],
   );
   const toggleSection = useCallback(
@@ -331,20 +338,29 @@ export function CategoryApp() {
     const base = categoryFilter
       ? sections.filter((section) => section.id === categoryFilter)
       : sections;
-    if (!query) return base;
+    if (!query && changeFilter === "all") return base;
     return base.flatMap((section) => {
       const categoryMatch =
+        !query ||
         section.title.toLowerCase().includes(query) ||
         section.id.toLowerCase().includes(query);
-      const matched = categoryMatch
+      let matched = categoryMatch
         ? section.clusters
         : section.clusters.filter((cluster) =>
             matchesGroupQuery(cluster, query, products),
           );
+      if (changeFilter !== "all") {
+        const wantChanged = changeFilter === "changed";
+        matched = matched.filter(
+          (cluster) => isClusterChanged(cluster, products) === wantChanged,
+        );
+        // При фильтре по изменениям пустые категории только мешают.
+        if (matched.length === 0) return [];
+      }
       if (!categoryMatch && matched.length === 0) return [];
       return [withFilteredClusters(section, matched, products)];
     });
-  }, [sections, query, products, categoryFilter]);
+  }, [sections, query, products, categoryFilter, changeFilter]);
 
   const categoryPage = useMemo(
     () => paginate(filteredSections, page, pageSize),
@@ -577,6 +593,10 @@ export function CategoryApp() {
               categories={categoryFilterOptions}
               categoryFilter={categoryFilter}
               onCategoryFilterChange={setCategoryFilter}
+              changeFilter={changeFilter}
+              onChangeFilterChange={setChangeFilter}
+              changedClusters={counters.changedClusters}
+              totalClusters={counters.clusters}
               onClearUserCategories={() => setClearUserCategoriesOpen(true)}
               canClearUserCategories={userCategories.length > 0}
             />

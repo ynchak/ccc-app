@@ -4,8 +4,9 @@ import { memo, useCallback, useMemo } from "react";
 
 import { ProductCard } from "@/components/groups/product-card";
 import {
+  CLUSTER_CHANGE_LABELS,
   clusterCategories,
-  isCategoryChanged,
+  clusterChanges,
 } from "@/lib/store/category-store";
 import type { CategoryCluster, Product } from "@/lib/types";
 
@@ -42,6 +43,13 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
     () => clusterCategories(cluster, products),
     [cluster, products],
   );
+  const changes = useMemo(
+    () =>
+      clusterChanges(cluster, products).map(
+        (kind) => CLUSTER_CHANGE_LABELS[kind],
+      ),
+    [cluster, products],
+  );
   const first = members[0];
   const handleSelect = useCallback(
     () => onToggleSelect(cluster.id),
@@ -65,9 +73,7 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
       groupCategories={categories}
       groupMixed={categories.length > 1}
       groupLinkedCount={linkedCount}
-      groupTransferred={members.some((product) =>
-        isCategoryChanged(cluster, product),
-      )}
+      groupChanges={changes}
     />
   );
 });

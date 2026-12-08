@@ -58,7 +58,7 @@ export const ProductCard = memo(function ProductCard({
   groupCategories,
   groupMixed = false,
   groupLinkedCount = 0,
-  groupTransferred = false,
+  groupChanges,
 }: {
   product: Product;
   onMove?: (product: Product) => void;
@@ -71,7 +71,8 @@ export const ProductCard = memo(function ProductCard({
   groupCategories?: readonly { id: string; title: string; count: number }[];
   groupMixed?: boolean;
   groupLinkedCount?: number;
-  groupTransferred?: boolean;
+  /** Подписи изменений группы относительно файла; пусто — группа не менялась. */
+  groupChanges?: readonly string[];
 }) {
   const appSelected = useAppStore((s) =>
     s.selectedProductIds.has(product.id),
@@ -80,6 +81,7 @@ export const ProductCard = memo(function ProductCard({
   const toggleProductSelection = useAppStore((s) => s.toggleProductSelection);
   const removeProductFromGroup = useAppStore((s) => s.removeProductFromGroup);
   const isGroup = mode === "group";
+  const groupChanged = isGroup && (groupChanges?.length ?? 0) > 0;
   const isEmbedded = mode === "embedded";
   const isPreview = mode === "preview";
   const toggleSelection = () => {
@@ -179,7 +181,9 @@ export const ProductCard = memo(function ProductCard({
       } ${
         selected
           ? "border-foreground/30 ring-2 ring-foreground/10"
-          : "border-border hover:border-foreground/20"
+          : groupChanged
+            ? "border-primary/50 hover:border-primary/80"
+            : "border-border hover:border-foreground/20"
       }`}
       style={{
         containIntrinsicSize: "320px 520px",
@@ -386,11 +390,21 @@ export const ProductCard = memo(function ProductCard({
                 {groupMixed ? ` · ${category.count}` : ""}
               </Badge>
             ))}
-            {groupTransferred ? (
-              <Badge variant="secondary" className="text-[10px]">
-                Буде перенесено
-              </Badge>
-            ) : null}
+          </div>
+        ) : null}
+
+        {groupChanged && groupChanges ? (
+          <div
+            className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground"
+            title={`Змінено: ${groupChanges.join(", ")}`}
+          >
+            <Badge
+              variant="outline"
+              className="border-primary/30 bg-primary/10 text-[10px] text-foreground"
+            >
+              Змінено
+            </Badge>
+            <span className="min-w-0 truncate">{groupChanges.join(" · ")}</span>
           </div>
         ) : null}
 
