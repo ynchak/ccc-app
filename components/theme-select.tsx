@@ -7,17 +7,7 @@ import {
   ComputerIcon,
   Moon02Icon,
   Sun03Icon,
-  Tick02Icon,
 } from "@hugeicons/core-free-icons";
-
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 type ThemeValue = "system" | "light" | "dark";
 
@@ -59,8 +49,8 @@ function useMounted(): boolean {
   );
 }
 
-/** Компактный выбор темы. */
-export function ThemeSelect({ showLabel = false }: { showLabel?: boolean }) {
+/** Переключатель темы: три иконки, выбор в один клик. */
+export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
   const value: ThemeValue =
@@ -68,7 +58,6 @@ export function ThemeSelect({ showLabel = false }: { showLabel?: boolean }) {
     (theme === "light" || theme === "dark")
       ? theme
       : "system";
-  const title = `Тема: ${THEME_LABELS[value]}`;
 
   // Миграция со старых наборов тем.
   useEffect(() => {
@@ -117,59 +106,41 @@ export function ThemeSelect({ showLabel = false }: { showLabel?: boolean }) {
   }, [setTheme]);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size={showLabel ? "sm" : "icon"}
-            className={showLabel ? "w-full justify-start" : undefined}
-            aria-label={title}
-            title={title}
-          />
-        }
-      >
-        <HugeiconsIcon
-          icon={
-            value === "dark"
-              ? Moon02Icon
-              : value === "light"
-                ? Sun03Icon
-                : ComputerIcon
-          }
-          data-icon={showLabel ? "inline-start" : undefined}
-        />
-        {showLabel ? "Тема" : null}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="min-w-52">
-        <DropdownMenuGroup>
-          {(["system", "light", "dark"] as const).map((themeValue) => (
-            <DropdownMenuItem
-              key={themeValue}
-              onClick={() => setTheme(themeValue)}
-            >
-              <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                {mounted && value === themeValue ? (
-                  <HugeiconsIcon icon={Tick02Icon} className="size-3.5" />
-                ) : null}
-              </span>
-              <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                <HugeiconsIcon
-                  icon={
-                    themeValue === "system"
-                      ? ComputerIcon
-                      : themeValue === "light"
-                        ? Sun03Icon
-                        : Moon02Icon
-                  }
-                  className="size-3.5"
-                />
-              </span>
-              {THEME_LABELS[themeValue]}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div
+      role="radiogroup"
+      aria-label="Тема"
+      className="inline-flex items-center gap-0.5 rounded-[10px] bg-foreground/[0.06] p-0.5"
+    >
+      {(["system", "light", "dark"] as const).map((themeValue) => {
+        const active = mounted && value === themeValue;
+        return (
+          <button
+            key={themeValue}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={THEME_LABELS[themeValue]}
+            title={`Тема: ${THEME_LABELS[themeValue]}`}
+            onClick={() => setTheme(themeValue)}
+            className={`flex h-7 w-8 items-center justify-center rounded-lg transition-[color,background-color,box-shadow] duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/40 ${
+              active
+                ? "bg-card text-foreground shadow-e1 dark:bg-white/[0.12]"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <HugeiconsIcon
+              icon={
+                themeValue === "system"
+                  ? ComputerIcon
+                  : themeValue === "light"
+                    ? Sun03Icon
+                    : Moon02Icon
+              }
+              className="size-4"
+            />
+          </button>
+        );
+      })}
+    </div>
   );
 }

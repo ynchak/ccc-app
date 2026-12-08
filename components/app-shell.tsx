@@ -647,7 +647,7 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+    <div className="mica flex h-dvh overflow-hidden text-foreground lg:gap-2 lg:p-2">
       <WorkspaceSidebar
         mode="grouping"
         open={sidebarOpen}
@@ -719,7 +719,10 @@ export function AppShell() {
           }
         />
 
-        <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto">
+        <main
+          ref={mainRef}
+          className="min-h-0 flex-1 overflow-y-auto bg-background lg:rounded-2xl lg:shadow-e2 lg:ring-1 lg:ring-hairline"
+        >
           <div className="mx-auto w-full max-w-[1440px] px-4 py-4">
             {!activeDataset ? (
               <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">

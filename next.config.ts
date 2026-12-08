@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Значок dev-режима по умолчанию слева внизу перекрывает низ сайдбара.
+  devIndicators: { position: "bottom-right" },
   experimental: {
     agentFeedback: true,
   },

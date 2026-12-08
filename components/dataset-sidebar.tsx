@@ -182,7 +182,7 @@ export function DatasetSidebar({
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-e5 transition-transform duration-300 ease-standard lg:static lg:shadow-none lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col mica text-sidebar-foreground shadow-e5 transition-transform duration-300 ease-standard lg:static lg:z-auto lg:translate-x-0 lg:rounded-2xl lg:bg-sidebar/45 lg:bg-none lg:shadow-e1 lg:ring-1 lg:ring-hairline ${
           open ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "lg:hidden" : ""}`}
       >
@@ -226,7 +226,7 @@ export function DatasetSidebar({
                     key={dataset.id}
                     className={`group/file relative rounded-xl transition-colors ${
                       active
-                        ? "bg-card shadow-e2 ring-1 ring-hairline dark:bg-sidebar-accent"
+                        ? "bg-card/80 shadow-e1 ring-1 ring-hairline dark:bg-white/[0.08]"
                         : "hover:bg-sidebar-accent"
                     }`}
                   >
@@ -334,7 +334,7 @@ export function DatasetSidebar({
           </div>
         </div>
 
-        <div className="mt-auto flex flex-col gap-2 p-3">
+        <div className="mt-auto flex flex-col gap-3 p-3">
           <Button className="justify-start" onClick={onImport}>
             <HugeiconsIcon icon={FileImportIcon} data-icon="inline-start" />
             Завантажити CSV

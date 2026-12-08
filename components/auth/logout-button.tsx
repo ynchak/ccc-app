@@ -8,7 +8,7 @@ import { Logout01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 
 /** Выход: очищает серверную сессию и возвращает на страницу входа. */
-export function LogoutButton({ showLabel = false }: { showLabel?: boolean }) {
+export function LogoutButton() {
   const [isPending, setIsPending] = useState(false);
   const router = useRouter();
 
@@ -26,19 +26,16 @@ export function LogoutButton({ showLabel = false }: { showLabel?: boolean }) {
 
   return (
     <Button
-      variant="outline"
-      size={showLabel ? "sm" : "icon"}
-      className={showLabel ? "w-full justify-start" : undefined}
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground hover:text-foreground"
       onClick={() => void handleLogout()}
       disabled={isPending}
       aria-label="Вийти"
       title="Вийти"
     >
-      <HugeiconsIcon
-        icon={Logout01Icon}
-        data-icon={showLabel ? "inline-start" : undefined}
-      />
-      {showLabel ? "Вийти" : null}
+      <HugeiconsIcon icon={Logout01Icon} data-icon="inline-start" />
+      Вийти
     </Button>
   );
 }

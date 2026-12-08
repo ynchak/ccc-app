@@ -40,7 +40,7 @@ export function AppHeader({
     : "Приховати список файлів";
 
   return (
-    <header className="relative z-20 border-b border-hairline bg-background/80 backdrop-blur-xl backdrop-saturate-150">
+    <header className="relative z-20">
       <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-2.5 px-4 pt-3 pb-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {onOpenSidebar ? (

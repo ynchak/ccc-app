@@ -4,6 +4,7 @@ import { memo, useRef, useState, type DragEvent } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
+  ArrowUp01Icon,
   Edit02Icon,
   GripVerticalIcon,
   GroupLayersIcon,
@@ -443,6 +444,40 @@ export const GroupSection = memo(function GroupSection({
                 Порожня група — перетягніть сюди товари або перейменуйте її.
               </div>
             )}
+            {products.length > 0 ? (
+              // Подвал: номер группы виден и у нижних карточек длинной группы.
+              <div className="-mb-1.5 mt-2.5 flex h-7 min-w-0 items-center gap-2 border-t border-hairline pt-1 text-xs text-muted-foreground">
+                <span
+                  className="shrink-0 font-medium text-foreground/70 tabular-nums"
+                  title="Номер групи"
+                >
+                  № {group.number}
+                </span>
+                <span className="min-w-0 truncate" title={group.title}>
+                  {group.title}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  · {productsLabel(products.length)}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="-mr-1.5 ml-auto h-6 shrink-0 px-1.5 text-muted-foreground"
+                  disabled={isEditing}
+                  onClick={(event) => {
+                    const section = event.currentTarget.closest("section");
+                    toggleGroupExpanded(activeDatasetId, group.id);
+                    // После сворачивания возвращаем заголовок группы в поле зрения.
+                    window.requestAnimationFrame(() =>
+                      section?.scrollIntoView({ block: "nearest" }),
+                    );
+                  }}
+                >
+                  <HugeiconsIcon icon={ArrowUp01Icon} data-icon="inline-start" />
+                  Згорнути
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         ) : null}
       </Card>

@@ -629,7 +629,7 @@ export function CategoryApp() {
   };
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+    <div className="mica flex h-dvh overflow-hidden text-foreground lg:gap-2 lg:p-2">
       <WorkspaceSidebar
         mode="categories"
         open={sidebarOpen}
@@ -717,7 +717,7 @@ export function CategoryApp() {
         <main
           ref={mainRef}
           onScroll={handleScroll}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="min-h-0 flex-1 overflow-y-auto bg-background lg:rounded-2xl lg:shadow-e2 lg:ring-1 lg:ring-hairline"
         >
           <div
             className={`mx-auto w-full max-w-[1440px] px-4 py-4 ${
@@ -867,7 +867,7 @@ export function CategoryApp() {
           ref={selectionBarRef}
           className={`pointer-events-none fixed right-0 bottom-4 left-0 z-20 px-4 ${
             // Свёрнутый сайдбар на lg скрыт целиком — отступ под него не нужен.
-            sidebarCollapsed ? "" : "lg:left-72"
+            sidebarCollapsed ? "" : "lg:left-[18.5rem]"
           }`}
         >
           <div className="pointer-events-auto mx-auto flex w-full max-w-5xl animate-in flex-wrap items-center gap-2 rounded-2xl bg-popover/85 py-2 pr-2 pl-4 shadow-e4 ring-1 ring-hairline backdrop-blur-xl backdrop-saturate-150 duration-300 ease-spring fade-in-0 slide-in-from-bottom-4">

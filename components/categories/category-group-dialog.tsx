@@ -84,9 +84,7 @@ function ModelLinkCard({
     .map((productId) => products.get(productId))
     .filter((product): product is Product => product !== undefined)
     .sort((a, b) => a.order - b.order);
-  const previewProducts = showAll
-    ? targetProducts
-    : targetProducts.slice(0, 2);
+  const previewProducts = showAll ? targetProducts : targetProducts.slice(0, 2);
   const kindLabel =
     link.kind === "article"
       ? "спільний артикул"
@@ -125,11 +123,7 @@ function ModelLinkCard({
         style={cardGridStyle(cardSize)}
       >
         {previewProducts.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            mode="preview"
-          />
+          <ProductCard key={product.id} product={product} mode="preview" />
         ))}
       </div>
 
@@ -148,7 +142,6 @@ function ModelLinkCard({
     </div>
   );
 }
-
 
 /** Модальное окно группы: категория, правка названий и цветов, связи. */
 export function CategoryGroupDialog({
@@ -316,7 +309,9 @@ export function CategoryGroupDialog({
     onOpenChange(next);
   };
 
-  const dirtyHint = isDirty ? "Спочатку збережіть або скасуйте зміни" : undefined;
+  const dirtyHint = isDirty
+    ? "Спочатку збережіть або скасуйте зміни"
+    : undefined;
 
   return (
     <>
@@ -338,120 +333,130 @@ export function CategoryGroupDialog({
             </DialogDescription>
           </DialogHeader>
 
-          {/* fieldset disabled отключает все поля и кнопки разом. */}
-          <fieldset
-            disabled={readOnly}
-            className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
-              {categoryCounts.map((category) => (
-                <Badge
-                  key={category.id || "no-category"}
-                  variant={mixed ? "destructive" : "outline"}
-                  title={category.id}
-                >
-                  {category.title}
-                  {mixed ? ` · ${category.count}` : ""}
-                </Badge>
-              ))}
-              {target &&
-              members.some((product) => isCategoryChanged(cluster, product)) ? (
-                <Badge variant="secondary">→ {target.title}</Badge>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-end gap-2 rounded-xl bg-well p-3">
-              <div className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
-                <span>Категорія для всієї групи</span>
-                <CategoryPicker
-                  categories={categories}
-                  value={draftCategoryId}
-                  onChange={setDraftCategoryId}
-                  placeholder="Оберіть категорію"
-                  ariaLabel="Категорія для всієї групи"
-                />
-              </div>
-              <Button onClick={handleMove} disabled={!canMove}>
-                Перенести групу
-              </Button>
-              {mixed ? (
-                <Button
-                  variant="outline"
-                  onClick={onSplit}
-                  disabled={isDirty}
-                  title={dirtyHint}
-                >
-                  Розділити за категоріями
-                </Button>
-              ) : null}
-              {canDetach ? (
-                <Button
-                  variant="outline"
-                  onClick={() => onDetach([...selectedIds])}
-                  disabled={isDirty}
-                  title={dirtyHint}
-                >
-                  <HugeiconsIcon icon={Scissor01Icon} data-icon="inline-start" />
-                  Відокремити вибрані ({selectedCount})
-                </Button>
-              ) : null}
-            </div>
-
-            <ReplaceBar
-              value={replace}
-              onChange={setReplace}
-              affectedCount={affectedCount}
-              scopeLabel={scopeLabel}
-              onApply={handleApplyReplace}
-              onFill={handleFillReplace}
-            />
-
-            <ProductsTable
-              blocks={colorBlocks}
-              drafts={drafts}
-              preview={preview}
-              selectedIds={selectedIds}
-              onToggle={(id) =>
-                setSelectedIds((current) => toggleInSet(current, id))
-              }
-              onToggleMany={toggleMany}
-              onChange={(updates) =>
-                setDrafts((current) => withDraftValues(current, updates))
-              }
-              onRepeat={(product, field) =>
-                setDrafts((current) =>
-                  withRepeatedEdit(current, product, field, members),
-                )
-              }
-              onRevert={(product) =>
-                setDrafts((current) => {
-                  const next = new Map(current);
-                  next.delete(product.id);
-                  return next;
-                })
-              }
-            />
-
-            {links.length > 0 ? (
-              <div className="flex flex-col gap-2 rounded-xl bg-well p-3">
-                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                  <HugeiconsIcon icon={Link01Icon} className="size-3.5" />
-                  Можливо, одна модель — перевірте, що саме об’єднаєте
-                </span>
-                {links.map((link) => (
-                  <ModelLinkCard
-                    key={`${link.clusterId}-${link.kind}-${link.key}`}
-                    link={link}
-                    products={products}
-                    currentCount={members.length}
-                    cardSize={cardSize}
-                    onMerge={() => onMerge(link.clusterId)}
-                    disabled={isDirty}
-                  />
+          {/*
+            Прокручивает обычный div: fieldset в Chrome не работает как
+            контейнер прокрутки. fieldset disabled отключает все поля разом.
+          */}
+          <div className="-mr-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pr-2">
+            <fieldset
+              disabled={readOnly}
+              className="flex min-w-0 flex-col gap-3"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                {categoryCounts.map((category) => (
+                  <Badge
+                    key={category.id || "no-category"}
+                    variant={mixed ? "destructive" : "outline"}
+                    title={category.id}
+                  >
+                    {category.title}
+                    {mixed ? ` · ${category.count}` : ""}
+                  </Badge>
                 ))}
+                {target &&
+                members.some((product) =>
+                  isCategoryChanged(cluster, product),
+                ) ? (
+                  <Badge variant="secondary">→ {target.title}</Badge>
+                ) : null}
               </div>
-            ) : null}
-          </fieldset>
+
+              <div className="flex flex-wrap items-end gap-2 rounded-xl bg-well p-3">
+                <div className="flex min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+                  <span>Категорія для всієї групи</span>
+                  <CategoryPicker
+                    categories={categories}
+                    value={draftCategoryId}
+                    onChange={setDraftCategoryId}
+                    placeholder="Оберіть категорію"
+                    ariaLabel="Категорія для всієї групи"
+                  />
+                </div>
+                <Button onClick={handleMove} disabled={!canMove}>
+                  Перенести групу
+                </Button>
+                {mixed ? (
+                  <Button
+                    variant="outline"
+                    onClick={onSplit}
+                    disabled={isDirty}
+                    title={dirtyHint}
+                  >
+                    Розділити за категоріями
+                  </Button>
+                ) : null}
+                {canDetach ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => onDetach([...selectedIds])}
+                    disabled={isDirty}
+                    title={dirtyHint}
+                  >
+                    <HugeiconsIcon
+                      icon={Scissor01Icon}
+                      data-icon="inline-start"
+                    />
+                    Відокремити вибрані ({selectedCount})
+                  </Button>
+                ) : null}
+              </div>
+
+              <ReplaceBar
+                value={replace}
+                onChange={setReplace}
+                affectedCount={affectedCount}
+                scopeLabel={scopeLabel}
+                onApply={handleApplyReplace}
+                onFill={handleFillReplace}
+              />
+
+              <ProductsTable
+                blocks={colorBlocks}
+                drafts={drafts}
+                preview={preview}
+                selectedIds={selectedIds}
+                onToggle={(id) =>
+                  setSelectedIds((current) => toggleInSet(current, id))
+                }
+                onToggleMany={toggleMany}
+                onChange={(updates) =>
+                  setDrafts((current) => withDraftValues(current, updates))
+                }
+                onRepeat={(product, field) =>
+                  setDrafts((current) =>
+                    withRepeatedEdit(current, product, field, members),
+                  )
+                }
+                onRevert={(product) =>
+                  setDrafts((current) => {
+                    const next = new Map(current);
+                    next.delete(product.id);
+                    return next;
+                  })
+                }
+              />
+
+              {links.length > 0 ? (
+                <div className="flex flex-col gap-2 rounded-xl bg-well p-3">
+                  <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <HugeiconsIcon icon={Link01Icon} className="size-3.5" />
+                    Можливо, одна модель — перевірте, що саме об’єднаєте
+                  </span>
+                  {links.map((link) => (
+                    <ModelLinkCard
+                      key={`${link.clusterId}-${link.kind}-${link.key}`}
+                      link={link}
+                      products={products}
+                      currentCount={members.length}
+                      cardSize={cardSize}
+                      onMerge={() => onMerge(link.clusterId)}
+                      disabled={isDirty}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </fieldset>
+          </div>
 
           {readOnly ? (
             <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3 text-sm text-muted-foreground">
@@ -459,31 +464,31 @@ export function CategoryGroupDialog({
               Категорії зафіксовано — файл уже передано в групування.
             </div>
           ) : (
-          <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
-            <span className="text-sm text-muted-foreground">
-              {isDirty
-                ? `Не збережено: ${productsLabel(dirtyCount)}`
-                : "Змін немає"}
-            </span>
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              · Ctrl+Enter — зберегти
-            </span>
-            <div className="ml-auto flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setDrafts(new Map())}
-                disabled={!isDirty || isSaving}
-              >
-                Скасувати зміни
-              </Button>
-              <Button
-                onClick={() => void handleSave()}
-                disabled={!isDirty || isSaving}
-              >
-                {isSaving ? "Зберігаю…" : "Зберегти"}
-              </Button>
+            <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
+              <span className="text-sm text-muted-foreground">
+                {isDirty
+                  ? `Не збережено: ${productsLabel(dirtyCount)}`
+                  : "Змін немає"}
+              </span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                · Ctrl+Enter — зберегти
+              </span>
+              <div className="ml-auto flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setDrafts(new Map())}
+                  disabled={!isDirty || isSaving}
+                >
+                  Скасувати зміни
+                </Button>
+                <Button
+                  onClick={() => void handleSave()}
+                  disabled={!isDirty || isSaving}
+                >
+                  {isSaving ? "Зберігаю…" : "Зберегти"}
+                </Button>
+              </div>
             </div>
-          </div>
           )}
         </DialogContent>
       </Dialog>
