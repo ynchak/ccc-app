@@ -173,10 +173,6 @@ export function CategoryApp() {
     datasetId: number | null;
     id: number | null;
   }>({ datasetId: null, id: null });
-  const [openedCategoryPage, setOpenedCategoryPage] = useState<{
-    datasetId: number | null;
-    id: string | null;
-  }>({ datasetId: null, id: null });
   const [bulkTargetId, setBulkTargetId] = useState("");
   const mainRef = useRef<HTMLElement>(null);
   const scrollSaveRef = useRef<number | null>(null);
@@ -200,10 +196,8 @@ export function CategoryApp() {
 
   const openedClusterId =
     openedCluster.datasetId === activeDatasetId ? openedCluster.id : null;
-  const openedCategoryPageId =
-    openedCategoryPage.datasetId === activeDatasetId
-      ? openedCategoryPage.id
-      : null;
+  // Хранится в состоянии экрана файла, чтобы пережить перезагрузку.
+  const openedCategoryPageId = view.openedCategoryId;
   const setOpenedClusterId = useCallback(
     (id: number | null) => {
       setOpenedCluster({ datasetId: activeDatasetId, id });
@@ -212,9 +206,9 @@ export function CategoryApp() {
   );
   const setOpenedCategoryPageId = useCallback(
     (id: string | null) => {
-      setOpenedCategoryPage({ datasetId: activeDatasetId, id });
+      updateView(viewKey, { openedCategoryId: id });
     },
-    [activeDatasetId],
+    [updateView, viewKey],
   );
 
   useEffect(() => {

@@ -18,6 +18,8 @@ export interface CategoryViewState {
   collapsedSections: string[];
   categoryFilter: string | null;
   changeFilter: ChangeFilter;
+  /** Открытая страница категории; null — список всех категорий. */
+  openedCategoryId: string | null;
   search: string;
   scrollTop: number;
   groupPages: Record<string, number>;
@@ -30,6 +32,7 @@ const DEFAULT_VIEW: CategoryViewState = {
   collapsedSections: [],
   categoryFilter: null,
   changeFilter: "all",
+  openedCategoryId: null,
   search: "",
   scrollTop: 0,
   groupPages: {},
