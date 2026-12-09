@@ -111,6 +111,10 @@
   --mica-1: oklch(0.86 0.06 250 / 0.55);
   --mica-2: oklch(0.88 0.05 295 / 0.45);
   --mica-3: oklch(0.92 0.04 220 / 0.5);
+  /* Плавающий фон окна: те же оттенки, но заметнее — их видно сквозь стекло. */
+  --ambient-1: oklch(0.8 0.09 252 / 0.7);
+  --ambient-2: oklch(0.83 0.07 295 / 0.55);
+  --ambient-3: oklch(0.86 0.07 222 / 0.6);
   --sidebar-foreground: oklch(0.26 0.006 264);
   --sidebar-primary: oklch(0.57 0.135 255);
   --sidebar-primary-foreground: oklch(1 0 0);
@@ -167,6 +171,9 @@
   --mica-1: oklch(0.32 0.06 255 / 0.5);
   --mica-2: oklch(0.3 0.06 295 / 0.4);
   --mica-3: oklch(0.28 0.04 220 / 0.35);
+  --ambient-1: oklch(0.38 0.09 255 / 0.6);
+  --ambient-2: oklch(0.34 0.08 295 / 0.5);
+  --ambient-3: oklch(0.34 0.06 222 / 0.5);
   --sidebar-foreground: oklch(0.93 0.003 264);
   --sidebar-primary: oklch(0.75 0.1 250);
   --sidebar-primary-foreground: oklch(0.17 0.03 258);
@@ -198,6 +205,79 @@
     radial-gradient(40% 35% at 30% 55%, var(--mica-3), transparent 75%),
     radial-gradient(45% 30% at 85% 0%, var(--mica-3), transparent 70%);
   background-attachment: fixed;
+}
+
+/*
+ * Фон окна приложения: те же пятна Mica, но они медленно плавают по всему
+ * окну, а не стоят в верхних углах. Пятна — мягкие радиальные градиенты
+ * без filter: blur, двигаются только transform, поэтому анимация дешёвая.
+ * Пятна живут в псевдоэлементах под содержимым (isolation + z-index -1)
+ * и видны сквозь стеклянные сайдбар и шапку.
+ */
+@utility ambient {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--sidebar);
+
+  &::before,
+  &::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    width: 75vmax;
+    height: 75vmax;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  &::before {
+    top: -30vmax;
+    left: -25vmax;
+    background:
+      radial-gradient(closest-side, var(--ambient-1), transparent),
+      radial-gradient(closest-side at 80% 85%, var(--ambient-3), transparent);
+    animation: ambient-drift-a 48s ease-in-out infinite alternate;
+  }
+
+  &::after {
+    right: -30vmax;
+    bottom: -35vmax;
+    background:
+      radial-gradient(closest-side, var(--ambient-2), transparent),
+      radial-gradient(closest-side at 20% 15%, var(--ambient-1), transparent);
+    animation: ambient-drift-b 62s ease-in-out infinite alternate;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes ambient-drift-a {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(28vw, 30vh) scale(1.15);
+  }
+  100% {
+    transform: translate(8vw, 62vh) scale(0.95);
+  }
+}
+
+@keyframes ambient-drift-b {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-32vw, -24vh) scale(1.1);
+  }
+  100% {
+    transform: translate(-10vw, -58vh) scale(0.9);
+  }
 }
 
 @layer base {

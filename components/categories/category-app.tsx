@@ -621,7 +621,7 @@ export function CategoryApp() {
   };
 
   return (
-    <div className="mica flex h-dvh overflow-hidden text-foreground lg:gap-2 lg:p-2">
+    <div className="ambient flex h-dvh overflow-hidden text-foreground lg:gap-2 lg:p-2">
       <WorkspaceSidebar
         mode="categories"
         open={sidebarOpen}

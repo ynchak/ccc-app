@@ -626,7 +626,7 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="mica flex h-dvh overflow-hidden text-foreground lg:gap-2 lg:p-2">
+    <div className="ambient flex h-dvh overflow-hidden text-foreground lg:gap-2 lg:p-2">
       <WorkspaceSidebar
         mode="grouping"
         open={sidebarOpen}
@@ -711,10 +711,8 @@ export function AppShell() {
                   </EmptyMedia>
                   <EmptyTitle>Файл не завантажено</EmptyTitle>
                   <EmptyDescription>
-                    Завантажте CSV з товарами — вони автоматично згрупуються
-                    за спільними посиланнями на фото, а потім Jev перевірить,
-                    чи не є різні групи варіантами однієї моделі. Далі групи
-                    можна редагувати вручну та експортувати в XLSX.
+                    Завантажте CSV з товарами — вони автоматично згрупуються,
+                    а ви зможете перевірити групи й експортувати їх у XLSX.
                   </EmptyDescription>
                 </EmptyHeader>
                 <Button onClick={() => setChooserOpen(true)}>
