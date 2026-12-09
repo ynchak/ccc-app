@@ -20,6 +20,10 @@ export function groupsLabel(count: number): string {
   return `${count} ${pluralUk(count, "група", "групи", "груп")}`;
 }
 
+export function suggestionsLabel(count: number): string {
+  return `${count} ${pluralUk(count, "пропозиція", "пропозиції", "пропозицій")}`;
+}
+
 export function clustersLabel(count: number): string {
   return `${count} ${pluralUk(count, "кластер", "кластери", "кластерів")}`;
 }

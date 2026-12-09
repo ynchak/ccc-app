@@ -62,7 +62,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { PRODUCT_DRAG_TYPE, hasDragType, readDragIds } from "@/lib/dnd";
-import { formatUsd } from "@/lib/ai-cost";
+import { cleanupNotice } from "@/lib/cleanup/notice";
 import { MAX_AI_CLEANUP_RUNS } from "@/lib/ai-limits";
 import { exportUnifiedXlsx } from "@/lib/export/unified-xlsx";
 import { paginate } from "@/lib/pagination";
@@ -533,65 +533,37 @@ export function AppShell() {
   const handleCleanTitles = async () => {
     if (isCleaningTitles) return;
     if (cleanupLimitReached) {
-      notify("Ліміт ручних очищень для цього файлу вичерпано.", "error");
+      notify("Ліміт оновлень назв для цього файлу вичерпано.", "error");
       return;
     }
     setIsCleaningTitles(true);
     try {
       const result = await cleanTitlesWithLlm(undefined, { countRun: true });
       if (result.total === 0) {
-        notify("Немає автоматичних груп для очищення");
+        notify("Немає груп, назви яких можна оновити");
       } else if (result.skipped) {
-        notify("LLM не налаштована — назви не змінено", "error");
+        notify("Назви груп не оновлено.", "error");
       } else {
-        const jevPairs = result.jevPairs;
-        const jevAnswered = result.jevAnswered;
-        const jevIncomplete =
-          !result.jevSkipped &&
-          jevPairs !== undefined &&
-          jevAnswered !== undefined &&
-          jevAnswered < jevPairs;
-        const parts = [
-          result.cleaned > 0 ? `очищено назв: ${result.cleaned}` : null,
-          result.merged > 0 ? `об’єднано за назвою: ${result.merged}` : null,
-          result.codeMerged > 0
-            ? `об’єднано за артикулом: ${result.codeMerged}`
-            : null,
-          result.modelMerged > 0
-            ? `об’єднано за моделлю: ${result.modelMerged}`
-            : null,
-          result.colorsSuggested > 0
-            ? `додано кольорів: ${result.colorsSuggested}`
-            : null,
-          result.costUsd > 0
-            ? `витрати ШІ: ${formatUsd(result.costUsd)}`
-            : null,
-          result.suggestions.length > 0
-            ? `пропозицій: ${result.suggestions.length}`
-            : null,
-          jevIncomplete
-            ? `Jev перевірив ${jevAnswered} з ${jevPairs} пар`
-            : null,
-          result.failed > 0 ? `не оброблено: ${result.failed}` : null,
-        ].filter(Boolean);
-        const message =
-          parts.length > 0 ? parts.join(", ") : "Змін немає";
+        const { suggestions, problem } = cleanupNotice(result);
+        const changed =
+          result.cleaned +
+            result.merged +
+            result.codeMerged +
+            result.modelMerged +
+            result.colorsSuggested >
+          0;
         const lastRunNote =
           cleanupRunsLeft === 1 ? " Це був останній запуск." : "";
-        const hasProblem =
-          result.failed > 0 || result.jevFailed || jevIncomplete;
         notify(
-          result.jevFailed
-            ? `${message}. Jev не зміг перевірити моделі.${lastRunNote}`
-            : `${message}.${lastRunNote}`,
-          hasProblem ? "error" : "success",
+          `${changed ? "Готово: назви груп оновлено." : "Готово, змін немає."}${suggestions}${problem}${lastRunNote}`,
+          problem ? "error" : "success",
         );
       }
     } catch (caught) {
       notify(
         caught instanceof Error
           ? caught.message
-          : "Не вдалося очистити назви",
+          : "Не вдалося оновити назви",
         "error",
       );
     } finally {

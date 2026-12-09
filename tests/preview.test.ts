@@ -41,7 +41,7 @@ function group(memberIndexes: number[]): ClusteredGroup {
   };
 }
 
-test("preview рахує товари без фото, биті посилання та одиночні групи", () => {
+test("preview рахує товари без фото, биті посилання та одиночні групи; у списку лише проблеми з фото", () => {
   const products = [
     product(0, ["https://img/1.jpg"]),
     product(1, ["https://img/1.jpg"]),
@@ -62,7 +62,7 @@ test("preview рахує товари без фото, биті посиланн
   assert.equal(preview.noPhotoPercent, 40);
   assert.deepEqual(
     preview.issues.map((issue) => issue.reason),
-    ["no-photo", "invalid-url", "singleton"],
+    ["no-photo", "invalid-url"],
   );
 });
 

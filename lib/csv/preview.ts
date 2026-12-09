@@ -1,7 +1,8 @@
 import type { ClusteredGroup } from "@/lib/grouping/cluster";
 import type { ParsedProduct } from "@/lib/types";
 
-export type PreviewIssueReason = "no-photo" | "invalid-url" | "singleton";
+/** Почему товар не сгруппируется по фото. Одиночная группа — не проблема. */
+export type PreviewIssueReason = "no-photo" | "invalid-url";
 
 export interface PreviewIssue {
   goodsId: string;
@@ -36,13 +37,6 @@ export function buildImportPreview(
   products: ParsedProduct[],
   groups: ClusteredGroup[],
 ): ImportPreviewSummary {
-  const groupByProduct = new Map<number, number>();
-  groups.forEach((group, groupIndex) => {
-    for (const productIndex of group.memberIndexes) {
-      groupByProduct.set(productIndex, groupIndex);
-    }
-  });
-
   let productsWithoutPhotos = 0;
   let productsWithInvalidUrls = 0;
   let invalidPhotoUrls = 0;
@@ -56,7 +50,7 @@ export function buildImportPreview(
   });
 
   const issues: PreviewIssue[] = [];
-  products.forEach((product, index) => {
+  products.forEach((product) => {
     const invalidCount = product.imageUrls.filter(
       (url) => !isValidPhotoUrl(url),
     ).length;
@@ -69,15 +63,11 @@ export function buildImportPreview(
       invalidPhotoUrls += invalidCount;
     }
 
-    const groupIndex = groupByProduct.get(index);
-    const group = groupIndex !== undefined ? groups[groupIndex] : undefined;
     const reason: PreviewIssueReason | null = hasInvalid
       ? "invalid-url"
       : hasNoPhoto
         ? "no-photo"
-        : group && group.memberIndexes.length === 1
-          ? "singleton"
-          : null;
+        : null;
 
     if (reason && issues.length < 10) {
       issues.push({

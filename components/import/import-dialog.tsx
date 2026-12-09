@@ -17,10 +17,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatUsd } from "@/lib/ai-cost";
 import type { ImportPreviewSummary } from "@/lib/csv/preview";
 import { useAppStore } from "@/lib/store/app-store";
 import { notify } from "@/lib/store/toast-store";
+import { cleanupNotice } from "@/lib/cleanup/notice";
+import { groupsLabel, productsLabel } from "@/lib/plural";
 
 type Stage =
   | "idle"
@@ -35,12 +36,10 @@ function Step({
   label,
   active,
   done,
-  detail,
 }: {
   label: string;
   active: boolean;
   done: boolean;
-  detail?: string;
 }) {
   return (
     <div className="flex items-start gap-2.5 text-sm">
@@ -59,52 +58,11 @@ function Step({
           <span className="size-2 rounded-full bg-muted-foreground/30" />
         )}
       </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className={active || done ? "font-medium" : "text-muted-foreground"}>
-          {label}
-        </span>
-        {detail ? (
-          <span className="text-xs text-muted-foreground">{detail}</span>
-        ) : null}
-      </span>
-    </div>
-  );
-}
-
-function PreviewStat({
-  label,
-  value,
-  alert = false,
-}: {
-  label: string;
-  value: number;
-  alert?: boolean;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-well px-3 py-2.5">
-      <span className="text-xs leading-snug break-words text-muted-foreground">
+      <span className={active || done ? "font-medium" : "text-muted-foreground"}>
         {label}
       </span>
-      <span
-        className={`text-lg leading-none font-semibold tabular-nums ${
-          alert ? "text-destructive" : ""
-        }`}
-      >
-        {value}
-      </span>
     </div>
   );
-}
-
-function issueLabel(reason: "no-photo" | "invalid-url" | "singleton"): string {
-  switch (reason) {
-    case "no-photo":
-      return "Немає фото";
-    case "invalid-url":
-      return "Некоректні посилання";
-    default:
-      return "Одиночна група";
-  }
 }
 
 /**
@@ -133,16 +91,10 @@ export function ImportDialog({
   };
   const [error, setError] = useState<string | null>(null);
   const [fileSaved, setFileSaved] = useState(false);
-  const [cleanupProgress, setCleanupProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [suggestColors, setSuggestColors] = useState(false);
-  const [modelProgress, setModelProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
+  /** Названия готовы, идёт проверка групп (Jev). */
+  const [checkingGroups, setCheckingGroups] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewSummary | null>(null);
   const previewResolverRef = useRef<((proceed: boolean) => void) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -150,12 +102,14 @@ export function ImportDialog({
   const busy =
     stage === "grouping" || stage === "saving" || stage === "cleaning";
 
+  /** Товары, которые не сгруппируются из-за фото. */
+  const problemProducts = preview?.issues ?? [];
+
   const reset = () => {
     setStage("idle");
     setError(null);
     setFileSaved(false);
-    setCleanupProgress(null);
-    setModelProgress(null);
+    setCheckingGroups(false);
     setPreview(null);
     setIsDragging(false);
     setSuggestColors(false);
@@ -168,7 +122,18 @@ export function ImportDialog({
     resolve?.(proceed);
   };
 
+  /**
+   * Экран проверки показываем, только если с фото что-то не так: товары
+   * без фото или с неправильными ссылками не сгруппируются. Одиночные
+   * группы — обычное дело и вопросов не требуют.
+   */
   const handlePreview = (summary: ImportPreviewSummary) => {
+    if (
+      summary.productsWithoutPhotos === 0 &&
+      summary.productsWithInvalidUrls === 0
+    ) {
+      return Promise.resolve(true);
+    }
     setPreview(summary);
     setStage("preview");
     return new Promise<boolean>((resolve) => {
@@ -188,7 +153,7 @@ export function ImportDialog({
     if (busy) return;
     setError(null);
     setFileSaved(false);
-    setCleanupProgress(null);
+    setCheckingGroups(false);
     setStage("grouping");
 
     try {
@@ -209,65 +174,29 @@ export function ImportDialog({
       setFileSaved(true);
       setStage("cleaning");
 
-      const result = await cleanTitlesWithLlm(
-        (done, total) => {
-          setCleanupProgress({ done, total });
-        },
-        {
-          suggestColors,
-          onModelProgress: (done, total) =>
-            setModelProgress({ done, total }),
-        },
-      );
+      const result = await cleanTitlesWithLlm(undefined, {
+        suggestColors,
+        onModelProgress: () => setCheckingGroups(true),
+      });
       setStage("done");
 
+      // Менеджеру не важно, как устроена обработка: только итог и то,
+      // что требует его внимания. Подробности остаются в коде и логах.
+      const state = useAppStore.getState();
+      const dataset = state.datasets.find(
+        (item) => item.id === state.activeDatasetId,
+      );
+      const summary = dataset
+        ? `Готово: ${productsLabel(dataset.rowCount)}, ${groupsLabel(state.groups.size)}.`
+        : "Готово.";
+
       if (result.skipped) {
-        notify(
-          "Файл завантажено. LLM не налаштована — назви залишено як є.",
-          "error",
-        );
+        notify(`${summary} Назви груп не підготовлено.`, "error");
       } else {
-        const jevPairs = result.jevPairs;
-        const jevAnswered = result.jevAnswered;
-        const jevIncomplete =
-          !result.jevSkipped &&
-          jevPairs !== undefined &&
-          jevAnswered !== undefined &&
-          jevAnswered < jevPairs;
-        const parts = [
-          result.cleaned > 0 ? `очищено назв: ${result.cleaned}` : null,
-          result.merged > 0 ? `об’єднано за назвою: ${result.merged}` : null,
-          result.codeMerged > 0
-            ? `об’єднано за артикулом: ${result.codeMerged}`
-            : null,
-          result.modelMerged > 0
-            ? `об’єднано за моделлю: ${result.modelMerged}`
-            : null,
-          result.colorsSuggested > 0
-            ? `додано кольорів: ${result.colorsSuggested}`
-            : null,
-          result.costUsd > 0
-            ? `витрати ШІ: ${formatUsd(result.costUsd)}`
-            : null,
-          result.suggestions.length > 0
-            ? `пропозицій: ${result.suggestions.length}`
-            : null,
-          jevIncomplete
-            ? `Jev перевірив ${jevAnswered} з ${jevPairs} пар`
-            : null,
-          result.failed > 0 ? `не оброблено: ${result.failed}` : null,
-        ].filter(Boolean);
-        const message =
-          parts.length > 0
-            ? `Файл завантажено: ${parts.join(", ")}.`
-            : "Файл завантажено.";
-        const hasProblem =
-          result.failed > 0 || result.jevFailed || jevIncomplete;
+        const { suggestions, problem } = cleanupNotice(result);
         notify(
-          result.jevFailed
-            ? `${message} Jev не зміг перевірити моделі.`
-            : message,
-          hasProblem ? "error" : "success",
+          `${summary}${suggestions}${problem}`,
+          problem ? "error" : "success",
         );
       }
 
@@ -286,7 +215,7 @@ export function ImportDialog({
       // Если файл уже сохранён, не предлагаем выбирать его заново.
       if (fileSaved) {
         notify(
-          `Файл завантажено, але назви не очищено: ${message}`,
+          `Файл завантажено, але назви груп не підготовлено: ${message}`,
           "error",
         );
         reset();
@@ -322,95 +251,44 @@ export function ImportDialog({
         <DialogHeader>
           <DialogTitle>Завантаження CSV</DialogTitle>
           <DialogDescription>
-            Виберіть файл — товари згрупуються за фото, потім ШІ очистить
-            назви груп.
+            Виберіть CSV-файл з товарами.
           </DialogDescription>
         </DialogHeader>
 
         {stage === "preview" && preview ? (
           <div className="flex min-w-0 flex-col gap-3">
-            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
-              <PreviewStat
-                label="Товарів"
-                value={preview.totalProducts}
-              />
-              <PreviewStat
-                label="Груп після фото"
-                value={preview.totalGroups}
-              />
-              <PreviewStat
-                label="Без придатних фото"
-                value={preview.productsWithoutPhotos}
-                alert={preview.noPhotoPercent > 10}
-              />
-              <PreviewStat
-                label="Некоректних посилань"
-                value={preview.invalidPhotoUrls}
-                alert={preview.invalidPhotoUrls > 0}
-              />
-              <PreviewStat
-                label="Одиночних груп"
-                value={preview.singletonGroups}
-              />
-              <PreviewStat
-                label="Груп без фото"
-                value={preview.groupsWithoutPhotos}
-                alert={preview.groupsWithoutPhotos > 0}
-              />
-            </div>
-
             {preview.noPhotoPercent > 10 ? (
               <div className="rounded-xl bg-destructive/8 p-3 text-sm text-destructive">
-                У {Math.round(preview.noPhotoPercent)}% товарів немає придатних
-                фото. Групування за фото буде неефективним, і багато товарів
-                стануть окремими групами.
+                У {Math.round(preview.noPhotoPercent)}% товарів немає фото, тому
+                їх не вдасться згрупувати. Виправте файл і завантажте його
+                знову.
               </div>
-            ) : preview.noPhotoPercent > 0 ? (
+            ) : (
               <div className="rounded-xl bg-primary/8 p-3 text-sm text-foreground">
-                У {Math.round(preview.noPhotoPercent)}% товарів немає придатних
-                фото. Перевірте, чи це очікувано.
+                У деяких товарів немає фото або посилання на фото неправильні.
+                Такі товари залишаться окремими групами.
               </div>
-            ) : null}
+            )}
 
-            {preview.invalidPhotoUrls > 0 ? (
-              <div className="rounded-xl bg-primary/8 p-3 text-sm text-foreground">
-                Знайдено некоректні посилання на фото:{" "}
-                {preview.invalidPhotoUrls}. Такі товари можуть стати окремими
-                групами.
-              </div>
-            ) : null}
-
-            {preview.issues.length > 0 ? (
-              <div className="flex min-w-0 flex-col gap-1.5 rounded-xl bg-well p-3">
-                <span className="text-xs font-medium">Проблемні товари</span>
-                <div className="flex max-h-48 flex-col overflow-y-auto">
-                  {preview.issues.map((issue) => (
-                    <div
-                      key={`${issue.goodsId}-${issue.reason}`}
-                      className="border-b border-hairline py-1.5 last:border-b-0"
-                    >
-                      <p
-                        className="truncate text-xs"
-                        title={issue.title}
-                      >
-                        {issue.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {issueLabel(issue.reason)} · ID {issue.goodsId} · фото:{" "}
-                        {issue.imageCount}
-                      </p>
-                    </div>
-                  ))}
-                </div>
+            {problemProducts.length > 0 ? (
+              <div className="flex max-h-48 min-w-0 flex-col overflow-y-auto rounded-xl bg-well px-3 py-1.5">
+                {problemProducts.map((issue) => (
+                  <div
+                    key={issue.goodsId}
+                    className="flex min-w-0 items-baseline gap-2 border-b border-hairline py-1.5 text-xs last:border-b-0"
+                  >
+                    <span className="min-w-0 flex-1 truncate" title={issue.title}>
+                      {issue.title}
+                    </span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">
+                      ID {issue.goodsId}
+                    </span>
+                  </div>
+                ))}
               </div>
             ) : null}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {preview.noPhotoPercent > 10 ? (
-                <p className="mr-auto text-xs text-destructive">
-                  Виправте файл і завантажте його знову.
-                </p>
-              ) : null}
               <Button
                 variant="outline"
                 onClick={() => confirmPreview(false)}
@@ -419,7 +297,7 @@ export function ImportDialog({
               </Button>
               {preview.noPhotoPercent <= 10 ? (
                 <Button onClick={() => confirmPreview(true)}>
-                  Імпортувати
+                  Продовжити
                 </Button>
               ) : null}
             </div>
@@ -514,26 +392,19 @@ export function ImportDialog({
         ) : (
           <div className="flex flex-col gap-3 rounded-2xl bg-well p-5">
             <Step
-              label="Групування за фото"
-              active={stage === "grouping"}
-              done={stage === "saving" || stage === "cleaning" || stage === "done"}
-            />
-            <Step
-              label="Збереження файлу"
-              active={stage === "saving"}
+              label="Читаємо файл"
+              active={stage === "grouping" || stage === "saving"}
               done={stage === "cleaning" || stage === "done"}
             />
             <Step
-              label="Очищення назв і перевірка моделей"
-              active={stage === "cleaning"}
+              label="Готуємо назви"
+              active={stage === "cleaning" && !checkingGroups}
+              done={stage === "done" || (stage === "cleaning" && checkingGroups)}
+            />
+            <Step
+              label="Перевіряємо групи"
+              active={stage === "cleaning" && checkingGroups}
               done={stage === "done"}
-              detail={
-                modelProgress
-                  ? `Перевірка моделей: ${modelProgress.done} з ${modelProgress.total}`
-                  : cleanupProgress
-                    ? `Оброблено ${cleanupProgress.done} з ${cleanupProgress.total}`
-                    : undefined
-              }
             />
             <p className="pt-1 text-xs text-muted-foreground">
               Не закривайте вікно, поки триває обробка.

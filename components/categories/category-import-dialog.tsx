@@ -90,8 +90,7 @@ export function CategoryImportDialog({
         <DialogHeader>
           <DialogTitle>Завантаження для категорій</DialogTitle>
           <DialogDescription>
-            Товари згрупуються за фото без урахування категорій. LLM на цьому
-            етапі не використовується.
+            Виберіть CSV-файл з товарами.
           </DialogDescription>
         </DialogHeader>
 
@@ -102,9 +101,7 @@ export function CategoryImportDialog({
                 icon={Loading03Icon}
                 className="size-4 animate-spin text-muted-foreground"
               />
-              {stage === "parsing"
-                ? "Розбір і кластеризація"
-                : "Збереження файлу"}
+              Читаємо файл
             </div>
             <p className="truncate text-xs text-muted-foreground">{fileName}</p>
             <p className="text-xs text-muted-foreground">
