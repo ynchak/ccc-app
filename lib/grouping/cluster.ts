@@ -24,6 +24,15 @@ export interface Cluster {
   memberIndexes: number[];
 }
 
+/**
+ * Общее фото (баннер, размерная сетка, упаковка) не говорит о модели.
+ * Фото считается общим, если оно есть хотя бы у GENERIC_PHOTO_MIN_PRODUCTS
+ * товаров и встречается в GENERIC_PHOTO_RATIO раз чаще, чем обычно
+ * встречаются остальные фото тех же товаров.
+ */
+export const GENERIC_PHOTO_MIN_PRODUCTS = 10;
+export const GENERIC_PHOTO_RATIO = 3;
+
 /** Структура union-find. */
 class UnionFind {
   private parent: number[];
@@ -73,6 +82,68 @@ export interface ClusterOptions {
   acrossCategories?: boolean;
 }
 
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
+ * Убирает из наборов общие фото. Без этого товар, у которого осталось
+ * только общее фото, совпадает на 100% с каждым товаром категории и через
+ * транзитивность склеивает разные модели в одну группу.
+ *
+ * Частота фото считается внутри области сравнения (категории или всего
+ * файла). Если у товаров с общим фото нет других фото, сравнивать не с чем,
+ * и фото остаётся.
+ */
+function dropGenericPhotos(
+  photoSets: Set<string>[],
+  scopes: string[],
+): Set<string>[] {
+  const key = (index: number, url: string) => `${scopes[index]}\u0000${url}`;
+  const counts = new Map<string, number>();
+  const holders = new Map<string, number[]>();
+  photoSets.forEach((photos, index) => {
+    for (const url of photos) {
+      const k = key(index, url);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+      const list = holders.get(k);
+      if (list) list.push(index);
+      else holders.set(k, [index]);
+    }
+  });
+
+  const generic = new Set<string>();
+  for (const [k, count] of counts) {
+    if (count < GENERIC_PHOTO_MIN_PRODUCTS) continue;
+    const url = k.slice(k.indexOf("\u0000") + 1);
+    // Насколько часто встречаются остальные фото тех же товаров.
+    const otherCounts: number[] = [];
+    for (const index of holders.get(k) ?? []) {
+      let max = 0;
+      for (const other of photoSets[index]) {
+        if (other !== url) max = Math.max(max, counts.get(key(index, other)) ?? 0);
+      }
+      if (max > 0) otherCounts.push(max);
+    }
+    if (
+      otherCounts.length > 0 &&
+      count > GENERIC_PHOTO_RATIO * median(otherCounts)
+    ) {
+      generic.add(k);
+    }
+  }
+
+  if (generic.size === 0) return photoSets;
+  return photoSets.map(
+    (photos, index) =>
+      new Set([...photos].filter((url) => !generic.has(key(index, url)))),
+  );
+}
+
 /**
  * Группирует товары по общим ссылкам на фото.
  *
@@ -85,8 +156,11 @@ export function clusterByPhotos(
   options: ClusterOptions = {},
 ): Cluster[] {
   const uf = new UnionFind(products.length);
-  const photoSets = products.map(
-    (product) => new Set(product.imageUrls.filter(Boolean)),
+  const photoSets = dropGenericPhotos(
+    products.map((product) => new Set(product.imageUrls.filter(Boolean))),
+    products.map((product) =>
+      options.acrossCategories ? "" : product.categoryId,
+    ),
   );
   const urlIndex = new Map<string, number[]>();
 

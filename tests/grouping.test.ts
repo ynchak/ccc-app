@@ -287,3 +287,49 @@ test("BOM в начале файла не мешает найти колонки
   assert.equal(products[0].goodsTitle, "Тестовый товар");
   assert.equal(columnMap.find((m) => m.field === "goodsId")?.missing, false);
 });
+
+test("общее фото у всех товаров не склеивает разные модели", () => {
+  // Три модели по 12 товаров: у каждого общее фото + фото своей модели.
+  // Товар только с общим фото раньше совпадал со всеми на 100% и через
+  // транзитивность объединял все модели в одну группу.
+  const products: ParsedProduct[] = [];
+  for (const model of ["gta", "kharkiv", "lviv"]) {
+    for (let size = 0; size < 12; size++) {
+      products.push(
+        product({
+          goodsId: `${model}-${size}`,
+          order: products.length,
+          imageUrls: ["https://img/common.jpg", `https://img/${model}.jpg`],
+        }),
+      );
+    }
+  }
+  products.push(
+    product({
+      goodsId: "only-common",
+      order: products.length,
+      imageUrls: ["https://img/common.jpg", "https://img/common.jpg"],
+    }),
+  );
+
+  const sizes = clusterByPhotos(products)
+    .map((c) => c.memberIndexes.length)
+    .sort((a, b) => a - b);
+  assert.deepEqual(sizes, [1, 12, 12, 12]);
+});
+
+test("фото, общее для всей модели, остаётся признаком группы", () => {
+  // Одна модель: у всех товаров одни и те же два фото — это одна группа,
+  // даже если товаров много.
+  const products = Array.from({ length: 30 }, (_, i) =>
+    product({
+      goodsId: String(i),
+      order: i,
+      imageUrls: ["https://img/front.jpg", "https://img/back.jpg"],
+    }),
+  );
+  products.push(
+    product({ goodsId: "front-only", order: 30, imageUrls: ["https://img/front.jpg"] }),
+  );
+  assert.equal(clusterByPhotos(products).length, 1);
+});
