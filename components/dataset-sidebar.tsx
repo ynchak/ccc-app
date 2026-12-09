@@ -260,7 +260,7 @@ export function DatasetSidebar({
                     }`}
                   >
                     <div
-                      className={`group/file relative min-h-0 rounded-xl transition-colors ${
+                      className={`group/file relative min-h-0 min-w-0 rounded-xl transition-colors ${
                         removing ? "overflow-hidden" : ""
                       } ${
                         active
@@ -314,7 +314,10 @@ export function DatasetSidebar({
                                   }`}
                                 />
                               ) : null}
-                              <span className="truncate text-sm font-medium">
+                              <span
+                                className="min-w-0 truncate text-sm font-medium"
+                                title={dataset.name}
+                              >
                                 {dataset.name}
                               </span>
                             </span>
