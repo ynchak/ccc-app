@@ -24,9 +24,12 @@ type Stage = "idle" | "parsing" | "saving" | "error";
 export function CategoryImportDialog({
   open,
   onOpenChange,
+  onImported,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Файл сохранён и стал активным в режиме категорий. */
+  onImported?: () => void;
 }) {
   const importFile = useCategoryStore((state) => state.importFile);
   const [stage, setStage] = useState<Stage>("idle");
@@ -63,6 +66,7 @@ export function CategoryImportDialog({
       );
       reset();
       onOpenChange(false);
+      onImported?.();
     } catch (caught) {
       setStage("error");
       setError(

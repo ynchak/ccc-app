@@ -205,14 +205,7 @@ export function CategoryApp() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
-  const [importOpenLocal, setImportOpenLocal] = useState(false);
-  // Окно импорта могли запросить со страницы другого режима.
-  const importRequested = usePendingImport((s) => s.mode === "categories");
-  const importOpen = importOpenLocal || importRequested;
-  const setImportOpen = (open: boolean) => {
-    if (!open) usePendingImport.getState().clear();
-    setImportOpenLocal(open);
-  };
+  const [importOpen, setImportOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [bulkRenameOpen, setBulkRenameOpen] = useState(false);

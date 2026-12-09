@@ -40,6 +40,7 @@ import {
   GroupViewToolbar,
 } from "@/components/groups/group-toolbar";
 import { ProductDetailsDialog } from "@/components/groups/product-details-dialog";
+import { CategoryImportDialog } from "@/components/categories/category-import-dialog";
 import { ImportDialog } from "@/components/import/import-dialog";
 import { Toaster } from "@/components/toaster";
 import {
@@ -187,6 +188,7 @@ export function AppShell() {
     setImportOpenLocal(open);
   };
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [categoryImportOpen, setCategoryImportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isCleaningTitles, setIsCleaningTitles] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -630,11 +632,10 @@ export function AppShell() {
 
   const handleChooseImport = (mode: ImportMode) => {
     setChooserOpen(false);
+    // Файл для категорий выбирается прямо здесь: экран переключается
+    // только после загрузки, а не на старый файл под окном импорта.
     if (mode === "grouping") setImportOpen(true);
-    else {
-      usePendingImport.getState().request("categories");
-      openWorkspaceMode("categories");
-    }
+    else setCategoryImportOpen(true);
   };
 
 
@@ -842,6 +843,12 @@ export function AppShell() {
         open={chooserOpen}
         onOpenChange={setChooserOpen}
         onChoose={handleChooseImport}
+      />
+
+      <CategoryImportDialog
+        open={categoryImportOpen}
+        onOpenChange={setCategoryImportOpen}
+        onImported={() => openWorkspaceMode("categories")}
       />
 
       <ImportDialog
