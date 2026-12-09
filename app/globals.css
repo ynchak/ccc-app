@@ -197,6 +197,21 @@
  * «обои» — сильно размытые пятна акцента, привязанные к окну, а не к
  * элементу: сайдбар и шапка сливаются в одну поверхность без стыка.
  */
+/*
+ * Подложка под модальным окном в духе Windows Mica: плотный (88%) слой цвета
+ * окна с мягкими цветными пятнами, сквозь который едва угадывается
+ * приложение. Настоящего размытия нет — на весь экран оно лагало, а Mica
+ * и в Windows — это заранее размытые обои, а не живое размытие.
+ */
+@utility mica-overlay {
+  background-color: color-mix(in oklch, var(--sidebar) 88%, transparent);
+  background-image:
+    radial-gradient(60% 55% at 15% 10%, var(--ambient-1), transparent 70%),
+    radial-gradient(55% 50% at 90% 85%, var(--ambient-2), transparent 70%),
+    radial-gradient(45% 40% at 75% 15%, var(--ambient-3), transparent 70%),
+    radial-gradient(40% 40% at 20% 90%, var(--ambient-3), transparent 70%);
+}
+
 @utility mica {
   background-color: var(--sidebar);
   background-image:
@@ -257,10 +272,8 @@
 }
 
 /*
- * Под открытым окном лежит затемнение с размытием на весь экран. Если фон
- * под ним движется, браузер заново размывает весь экран в каждом кадре,
- * и окно открывается и реагирует на курсор с задержкой. Пока открыто
- * любое окно, фон стоит.
+ * Пока открыто любое окно, плавающий фон под ним стоит: незачем
+ * перерисовывать то, что всё равно закрыто подложкой.
  */
 :root:has([role="dialog"], [role="alertdialog"]) .ambient::before,
 :root:has([role="dialog"], [role="alertdialog"]) .ambient::after {
