@@ -256,6 +256,17 @@
   }
 }
 
+/*
+ * Под открытым окном лежит затемнение с размытием на весь экран. Если фон
+ * под ним движется, браузер заново размывает весь экран в каждом кадре,
+ * и окно открывается и реагирует на курсор с задержкой. Пока открыто
+ * любое окно, фон стоит.
+ */
+:root:has([role="dialog"], [role="alertdialog"]) .ambient::before,
+:root:has([role="dialog"], [role="alertdialog"]) .ambient::after {
+  animation-play-state: paused;
+}
+
 @keyframes ambient-drift-a {
   0% {
     transform: translate(0, 0) scale(1);
