@@ -20,6 +20,7 @@ import {
 import type { ImportPreviewSummary } from "@/lib/csv/preview";
 import { useAppStore } from "@/lib/store/app-store";
 import { notify } from "@/lib/store/toast-store";
+import { ensureSession } from "@/lib/api-client";
 import { cleanupNotice } from "@/lib/cleanup/notice";
 import { groupsLabel, productsLabel } from "@/lib/plural";
 
@@ -157,6 +158,10 @@ export function ImportDialog({
     setStage("grouping");
 
     try {
+      // Обработка долгая и в конце обращается к серверу: с истёкшей
+      // сессией сразу отправляем на вход, а не после сохранения файла.
+      if (!(await ensureSession())) return;
+
       const content = await file.text();
       if (!content.trim()) {
         throw new Error("Файл порожній — немає даних для групування.");

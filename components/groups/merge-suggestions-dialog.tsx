@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Image from "next/image";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -41,6 +41,10 @@ import { UNCATEGORIZED } from "@/lib/product";
 
 /** Сколько товаров показывать в группе до кнопки «Показати всі». */
 const PREVIEW_LIMIT = 5;
+
+/** Подсказка клавиши внутри кнопки. */
+const KBD_CLASS =
+  "ml-0.5 rounded-[5px] bg-current/12 px-1 py-px font-sans text-xs leading-none opacity-80";
 
 function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -411,6 +415,27 @@ export function MergeSuggestionsDialog({
     dismissMergeSuggestion(aId, bId);
   };
 
+  // Горячие клавиши: Enter — объединить, → — пропустить. Слушаем в фазе
+  // захвата и гасим событие, чтобы Enter не нажал заодно кнопку в фокусе.
+  // Пока открыт просмотр фото, клавиши принадлежат ему (там → листает фото).
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.key !== "Enter" && event.key !== "ArrowRight") return;
+    if (!current || document.querySelector("[data-lightbox]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (event.key === "Enter") void handleMerge(current.aId, current.bId);
+    else handleSkip(current.aId, current.bId);
+  });
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("keydown", onShortcut, true);
+    return () => window.removeEventListener("keydown", onShortcut, true);
+  }, [open]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -421,7 +446,7 @@ export function MergeSuggestionsDialog({
           <DialogTitle>Можливі об’єднання за моделлю</DialogTitle>
           <DialogDescription className="break-words">
             {visible.length > 0
-              ? "Порівняйте пару груп. Після «Пропустити» або «Об’єднати» з’явиться наступна."
+              ? "Порівняйте пару груп. Enter — об’єднати, → — пропустити; після цього з’явиться наступна пара."
               : total > 0
                 ? "Усі пропозиції переглянуто."
                 : "Пропозицій немає."}
@@ -482,19 +507,27 @@ export function MergeSuggestionsDialog({
                 size="sm"
                 disabled={actionLocked || merging}
                 onClick={() => handleSkip(current.aId, current.bId)}
+                aria-keyshortcuts="ArrowRight"
               >
                 Пропустити
+                <kbd className={KBD_CLASS} aria-hidden>
+                  →
+                </kbd>
               </Button>
               <Button
                 size="sm"
                 disabled={actionLocked || merging}
                 onClick={() => void handleMerge(current.aId, current.bId)}
+                aria-keyshortcuts="Enter"
               >
                 <HugeiconsIcon
                   icon={GroupLayersIcon}
                   data-icon="inline-start"
                 />
                 Об’єднати
+                <kbd className={KBD_CLASS} aria-hidden>
+                  Enter
+                </kbd>
               </Button>
             </div>
           </div>

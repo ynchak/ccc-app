@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { requestJson, ServiceRequestError } from "@/lib/api-client";
+import {
+  ensureSession,
+  requestJson,
+  ServiceRequestError,
+} from "@/lib/api-client";
 import { JevNotConfiguredError, JevRequestError } from "@/lib/jev/client";
 import {
   LlmNotConfiguredError,
@@ -83,4 +87,39 @@ test("клиенты LLM и Jev различают свои ошибки", async
     return true;
   });
   assert.ok(!(new LlmNotConfiguredError() instanceof JevNotConfiguredError));
+});
+
+/** Подменяет window.location и собирает адреса переходов. */
+function mockLocation(pathname: string, search = "") {
+  const assigned: string[] = [];
+  (globalThis as { window?: unknown }).window = {
+    location: { pathname, search, assign: (url: string) => assigned.push(url) },
+  };
+  return assigned;
+}
+
+test("401 отправляет на вход и возвращает на тот же экран", async () => {
+  const assigned = mockLocation("/categories", "?file=3");
+  try {
+    mockFetch(401, { error: "x" });
+    await assert.rejects(requestJson("/api/x", errors));
+    assert.deepEqual(assigned, ["/login?next=%2Fcategories%3Ffile%3D3"]);
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
+});
+
+test("ensureSession: истёкшая сессия — вход, действующая — продолжаем", async () => {
+  const assigned = mockLocation("/");
+  try {
+    mockFetch(401, { error: "x" });
+    assert.equal(await ensureSession(), false);
+    assert.deepEqual(assigned, ["/login"]);
+
+    mockFetch(200, { ok: true });
+    assert.equal(await ensureSession(), true);
+    assert.equal(assigned.length, 1);
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
 });

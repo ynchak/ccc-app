@@ -310,6 +310,7 @@ export function ProductImageLightbox({
       role="dialog"
       aria-modal="true"
       aria-label="Перегляд фото"
+      data-lightbox=""
       onClick={onClose}
     >
       <button

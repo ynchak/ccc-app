@@ -8,6 +8,37 @@ export class ServiceRequestError extends Error {
   }
 }
 
+/**
+ * Сессия закончилась: отправляем на вход, а после входа — обратно на
+ * текущий экран. Данные файла лежат в браузере и никуда не пропадают.
+ */
+export function redirectToLogin(): void {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (pathname === "/login") return;
+  const next = `${pathname}${search}`;
+  window.location.assign(
+    next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`,
+  );
+}
+
+/**
+ * Проверяет сессию перед долгой обработкой. Если она закончилась,
+ * отправляет на вход и возвращает false.
+ */
+export async function ensureSession(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/auth/session", { cache: "no-store" });
+    if (response.status === 401) {
+      redirectToLogin();
+      return false;
+    }
+  } catch {
+    // Сеть недоступна — пусть ошибку покажет сама обработка.
+  }
+  return true;
+}
+
 /** Как сервис сообщает о своих ошибках. */
 export interface ServiceErrors {
   /** Сервис не настроен на сервере (503). */
@@ -53,6 +84,7 @@ export async function requestJson<T>(
 
   if (response.status === 503) throw errors.notConfigured();
   if (response.status === 401) {
+    redirectToLogin();
     throw errors.request("Сесія завершилася. Увійдіть знову.", 401);
   }
   if (!response.ok) {
