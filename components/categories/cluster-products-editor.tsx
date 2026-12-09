@@ -261,7 +261,7 @@ function EditableCell({
     ? "border-warning/60 bg-warning/10"
     : changed
       ? "border-primary/50 bg-primary/5"
-      : "border-transparent hover:border-input";
+      : "border-transparent hover:border-field-edge";
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -277,7 +277,7 @@ function EditableCell({
         }}
         rows={1}
         aria-label={label}
-        className={`field-sizing-content min-h-8 w-full resize-none rounded-lg border px-2 py-1 text-sm leading-snug transition-[border-color,background-color,box-shadow] outline-none focus:border-primary focus:bg-card focus:ring-3 focus:ring-ring/30 ${tone}`}
+        className={`field-sizing-content min-h-8 w-full resize-none rounded-lg border px-2 py-1 text-sm leading-snug transition-[border-color,background-color,box-shadow] outline-none focus:border-primary focus:bg-card focus:inset-shadow-field focus:ring-3 focus:ring-ring/30 ${tone}`}
       />
       {(changed || inPreview) && saved ? (
         <span
