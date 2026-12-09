@@ -732,7 +732,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   async removeDataset(datasetId) {
     // Группировка из этого файла — его второй шаг: удаляется вместе с ним.
     const linked = findLinkedGrouping(await loadDatasets(), datasetId);
-    if (linked) await dbDeleteDataset(linked.id);
     const state = get();
     const datasets = state.datasets.filter((dataset) => dataset.id !== datasetId);
     const wasActive = state.activeDatasetId === datasetId;
@@ -743,6 +742,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         if (datasets.length > 0) await get().switchDataset(datasets[0].id);
         else set(resetState());
       }
+      // Экран уже переключён — сами записи удаляются после этого.
+      if (linked) await dbDeleteDataset(linked.id);
       await dbDeleteDataset(datasetId);
     } finally {
       set({ isLoading: false });

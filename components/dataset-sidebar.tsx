@@ -137,6 +137,7 @@ export function DatasetSidebar({
   listTitle,
   datasets,
   activeDatasetId,
+  removingIds,
   onSelect,
   onRename,
   onRemove,
@@ -156,6 +157,8 @@ export function DatasetSidebar({
   listTitle: string;
   datasets: Dataset[];
   activeDatasetId: number | null;
+  /** Удаляемые файлы: пункт схлопывается, пока идёт очистка базы. */
+  removingIds?: ReadonlySet<number>;
   onSelect: (datasetId: number) => void;
   onRename: (datasetId: number, name: string) => Promise<boolean>;
   onRemove: (datasetId: number) => void;
@@ -203,7 +206,9 @@ export function DatasetSidebar({
             <BrandMark className="size-7" />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold">Akin</h1>
-              <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {subtitle}
+              </p>
             </div>
           </button>
           <Button
@@ -222,7 +227,12 @@ export function DatasetSidebar({
             <span className="text-xs font-semibold text-muted-foreground">
               {listTitle}
             </span>
-            <span className="text-xs text-muted-foreground tabular-nums">{datasets.length}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {removingIds
+                ? datasets.filter((dataset) => !removingIds.has(dataset.id))
+                    .length
+                : datasets.length}
+            </span>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
@@ -234,113 +244,128 @@ export function DatasetSidebar({
               datasets.map((dataset) => {
                 const active = dataset.id === activeDatasetId;
                 const editing = rename.editingId === dataset.id;
+                const removing = removingIds?.has(dataset.id) ?? false;
 
                 return (
+                  // Удаление: пункт сжимается по высоте и гаснет, а не
+                  // висит в списке, пока база очищается.
                   <div
                     key={dataset.id}
-                    className={`group/file relative rounded-xl transition-colors ${
-                      active
-                        ? "bg-card/80 shadow-e1 ring-1 ring-hairline dark:bg-white/[0.08]"
-                        : "hover:bg-sidebar-accent"
+                    aria-hidden={removing || undefined}
+                    inert={removing}
+                    className={`grid transition-[grid-template-rows,opacity,translate] duration-300 ease-standard ${
+                      removing
+                        ? "pointer-events-none -translate-x-3 grid-rows-[0fr] opacity-0"
+                        : "grid-rows-[1fr]"
                     }`}
                   >
-                    {editing ? (
-                      <div className="flex flex-col gap-1 p-2">
-                        <Input
-                          ref={rename.inputRef}
-                          value={rename.draftName}
-                          autoFocus
-                          onChange={(event) =>
-                            rename.setDraftName(event.target.value)
-                          }
-                          onBlur={rename.handleBlur}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault();
-                              void rename.save();
+                    <div
+                      className={`group/file relative min-h-0 rounded-xl transition-colors ${
+                        removing ? "overflow-hidden" : ""
+                      } ${
+                        active
+                          ? "bg-card/80 shadow-e1 ring-1 ring-hairline dark:bg-white/[0.08]"
+                          : "hover:bg-sidebar-accent"
+                      }`}
+                    >
+                      {editing ? (
+                        <div className="flex flex-col gap-1 p-2">
+                          <Input
+                            ref={rename.inputRef}
+                            value={rename.draftName}
+                            autoFocus
+                            onChange={(event) =>
+                              rename.setDraftName(event.target.value)
                             }
-                            if (event.key === "Escape") {
-                              event.preventDefault();
-                              rename.cancel();
-                            }
-                          }}
-                          className="h-8 text-sm"
-                          aria-label="Назва файлу"
-                          title="Enter — зберегти, Esc — скасувати"
-                        />
-                        <span className="px-1 text-xs text-muted-foreground">
-                          Enter — зберегти, Esc — скасувати
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => selectDataset(dataset.id)}
-                          className="flex w-full flex-col gap-1 px-3 py-2.5 pr-10 text-left"
-                        >
-                          <span className="flex items-center gap-1.5">
-                            {itemIcon ? (
-                              <HugeiconsIcon
-                                icon={itemIcon(dataset)}
-                                className={`size-4 shrink-0 ${
-                                  active
-                                    ? "text-primary"
-                                    : "text-muted-foreground"
-                                }`}
-                              />
-                            ) : null}
-                            <span className="truncate text-sm font-medium">
-                              {dataset.name}
-                            </span>
+                            onBlur={rename.handleBlur}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void rename.save();
+                              }
+                              if (event.key === "Escape") {
+                                event.preventDefault();
+                                rename.cancel();
+                              }
+                            }}
+                            className="h-8 text-sm"
+                            aria-label="Назва файлу"
+                            title="Enter — зберегти, Esc — скасувати"
+                          />
+                          <span className="px-1 text-xs text-muted-foreground">
+                            Enter — зберегти, Esc — скасувати
                           </span>
-                          {renderDetails(dataset)}
-                        </button>
-
-                        <DropdownMenu
-                          onOpenChangeComplete={(nextOpen) => {
-                            if (!nextOpen) rename.onMenuClosed();
-                          }}
-                        >
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                className="absolute top-2 right-2"
-                                aria-label={`Дії з файлом ${dataset.name}`}
-                              />
-                            }
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => selectDataset(dataset.id)}
+                            className="flex w-full flex-col gap-1 px-3 py-2.5 pr-10 text-left"
                           >
-                            <HugeiconsIcon icon={MoreHorizontalIcon} />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuGroup>
+                            <span className="flex items-center gap-1.5">
+                              {itemIcon ? (
+                                <HugeiconsIcon
+                                  icon={itemIcon(dataset)}
+                                  className={`size-4 shrink-0 ${
+                                    active
+                                      ? "text-primary"
+                                      : "text-muted-foreground"
+                                  }`}
+                                />
+                              ) : null}
+                              <span className="truncate text-sm font-medium">
+                                {dataset.name}
+                              </span>
+                            </span>
+                            {renderDetails(dataset)}
+                          </button>
+
+                          <DropdownMenu
+                            onOpenChangeComplete={(nextOpen) => {
+                              if (!nextOpen) rename.onMenuClosed();
+                            }}
+                          >
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  className="absolute top-2 right-2"
+                                  aria-label={`Дії з файлом ${dataset.name}`}
+                                />
+                              }
+                            >
+                              <HugeiconsIcon icon={MoreHorizontalIcon} />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuGroup>
+                                <DropdownMenuItem
+                                  onClick={() => rename.requestRename(dataset)}
+                                >
+                                  <HugeiconsIcon
+                                    icon={Edit02Icon}
+                                    data-icon="inline-start"
+                                  />
+                                  Перейменувати
+                                </DropdownMenuItem>
+                              </DropdownMenuGroup>
+                              <DropdownMenuSeparator />
                               <DropdownMenuItem
-                                onClick={() => rename.requestRename(dataset)}
+                                variant="destructive"
+                                onClick={() => setDeleteTarget(dataset)}
                               >
                                 <HugeiconsIcon
-                                  icon={Edit02Icon}
+                                  icon={Delete02Icon}
                                   data-icon="inline-start"
                                 />
-                                Перейменувати
+                                Видалити
                               </DropdownMenuItem>
-                            </DropdownMenuGroup>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() => setDeleteTarget(dataset)}
-                            >
-                              <HugeiconsIcon
-                                icon={Delete02Icon}
-                                data-icon="inline-start"
-                              />
-                              Видалити
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </>
-                    )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </>
+                      )}
+                    </div>
                   </div>
                 );
               })

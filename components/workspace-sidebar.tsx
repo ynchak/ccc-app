@@ -18,6 +18,7 @@ import {
 import { useAppStore } from "@/lib/store/app-store";
 import { useCategoryStore } from "@/lib/store/category-store";
 import { useFilesStore } from "@/lib/store/files-store";
+import { notify } from "@/lib/store/toast-store";
 import {
   buildWorkspaceEntries,
   entryForCategories,
@@ -55,6 +56,7 @@ export function WorkspaceSidebar({
 }) {
   const files = useFilesStore((s) => s.datasets);
   const refresh = useFilesStore((s) => s.refresh);
+  const removingIds = useFilesStore((s) => s.removingIds);
 
   // Сторы режимов меняют свои списки при импорте, удалении и переходе —
   // тогда перечитываем общий список.
@@ -124,22 +126,32 @@ export function WorkspaceSidebar({
     const entry = entryById.get(datasetId);
     if (!entry) return;
 
-    if (entry.kind === "categories") {
-      if (mode === "categories") {
-        // Стор категорий сам удалит и связанную группировку.
-        await useCategoryStore.getState().removeDataset(datasetId);
-      } else {
-        if (entry.groupingId !== null) {
-          await useAppStore.getState().removeDataset(entry.groupingId);
+    // Пункт уходит из списка сразу, а IndexedDB очищается фоном.
+    const { setRemoving } = useFilesStore.getState();
+    setRemoving([datasetId], true);
+    try {
+      if (entry.kind === "categories") {
+        if (mode === "categories") {
+          // Стор категорий сам удалит и связанную группировку.
+          await useCategoryStore.getState().removeDataset(datasetId);
+        } else {
+          if (entry.groupingId !== null) {
+            await useAppStore.getState().removeDataset(entry.groupingId);
+          }
+          await dbDeleteDataset(datasetId);
         }
+      } else if (mode === "grouping") {
+        await useAppStore.getState().removeDataset(datasetId);
+      } else {
         await dbDeleteDataset(datasetId);
       }
-    } else if (mode === "grouping") {
-      await useAppStore.getState().removeDataset(datasetId);
-    } else {
-      await dbDeleteDataset(datasetId);
+    } catch {
+      notify("Не вдалося видалити файл", "error");
+    } finally {
+      // Сначала перечитываем список, чтобы пункт не мелькнул снова.
+      await refresh();
+      setRemoving([datasetId], false);
     }
-    await refresh();
   };
 
   return (
@@ -153,6 +165,7 @@ export function WorkspaceSidebar({
       listTitle="Файли"
       datasets={entries.map((entry) => entry.dataset)}
       activeDatasetId={activeEntry?.dataset.id ?? null}
+      removingIds={removingIds}
       onSelect={(id) => void handleSelect(id)}
       onRename={handleRename}
       onRemove={(id) => void handleRemove(id)}
