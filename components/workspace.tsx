@@ -4,6 +4,7 @@ import { Activity, useEffect } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { CategoryApp } from "@/components/categories/category-app";
+import { ExtensionBridge } from "@/components/extension-bridge";
 import { useAppStore } from "@/lib/store/app-store";
 import { useCategoryStore } from "@/lib/store/category-store";
 import { useWorkspaceMode } from "@/lib/workspace-mode";
@@ -29,6 +30,7 @@ export function Workspace() {
 
   return (
     <>
+      <ExtensionBridge />
       <Activity mode={mode === "grouping" ? "visible" : "hidden"}>
         <AppShell />
       </Activity>

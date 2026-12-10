@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { productsLabel } from "@/lib/plural";
 import { loadRozetkaGoods } from "@/lib/rozetka/client";
+import type { ExtensionImport } from "@/lib/extension-bridge";
 import {
   MAX_ROZETKA_IDS,
   goodsToCsv,
@@ -59,11 +60,14 @@ type Phase =
  */
 export function RozetkaIdsForm({
   onLoaded,
+  prefill,
 }: {
   /** CSV собран; вызывается один раз за загрузку. */
   onLoaded: (csv: string) => void;
+  /** ID, номер заявки и источник, присланные расширением со страницы Gomer. */
+  prefill?: ExtensionImport;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => prefill?.ids.join(",") ?? "");
   const [phase, setPhase] = useState<Phase>({ kind: "input" });
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -96,7 +100,7 @@ export function RozetkaIdsForm({
   };
 
   const finish = (result: RozetkaGoodsResponse) => {
-    onLoaded(goodsToCsv(result.goods));
+    onLoaded(goodsToCsv(result.goods, { sourceId: prefill?.sourceId }));
   };
 
   const load = async () => {
@@ -187,6 +191,13 @@ export function RozetkaIdsForm({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
+      {prefill ? (
+        <div className="rounded-xl bg-primary/8 px-3.5 py-2.5 text-sm">
+          Передано з Gomer
+          {prefill.taskId ? ` · заявка в Lisa ${prefill.taskId}` : ""}
+          {prefill.sourceId ? ` · джерело ${prefill.sourceId}` : ""}
+        </div>
+      ) : null}
       <textarea
         ref={textareaRef}
         value={text}

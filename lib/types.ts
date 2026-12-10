@@ -128,6 +128,16 @@ export interface Dataset {
   sourceDatasetId?: number;
   /** Количество кластеров на этапе категорий. */
   clusterCount?: number;
+  /**
+   * Номер заявки в Lisa (`bpm_number` из адреса Gomer). Приходит из
+   * расширения вместе с ID товаров; нужен для загрузки файла в Krusty.
+   */
+  taskId?: string;
+}
+
+/** Что известно о загрузке помимо самих товаров. */
+export interface ImportContext {
+  taskId?: string;
 }
 
 /** Кластер товаров на этапе разнесения по категориям. */

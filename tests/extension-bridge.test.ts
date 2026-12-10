@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  bridgeMessage,
+  parseExtensionImport,
+  readExtensionMessage,
+} from "@/lib/extension-bridge";
+
+test("readExtensionMessage: лише наш канал і лише від розширення", () => {
+  const message = {
+    channel: "akin",
+    from: "extension",
+    version: 1,
+    type: "import-ids",
+    requestId: "r1",
+    payload: { ids: ["1"] },
+  };
+  assert.equal(readExtensionMessage(message)?.type, "import-ids");
+  assert.equal(readExtensionMessage(message)?.requestId, "r1");
+  // Власні відповіді сторінки, чужі канали й сміття ігноруються.
+  assert.equal(readExtensionMessage(bridgeMessage("ready")), null);
+  assert.equal(readExtensionMessage({ ...message, channel: "other" }), null);
+  assert.equal(readExtensionMessage({ ...message, type: 5 }), null);
+  assert.equal(readExtensionMessage("import-ids"), null);
+  assert.equal(readExtensionMessage(null), null);
+});
+
+test("parseExtensionImport: ID, заявка й джерело зі сторінки Gomer", () => {
+  const result = parseExtensionImport({
+    ids: ["646495394", 646495400, "646495394", "abc"],
+    taskId: "123456",
+    sourceId: 6457,
+  });
+  assert.deepEqual(result, {
+    ok: true,
+    value: { ids: ["646495394", "646495400"], taskId: "123456", sourceId: "6457" },
+  });
+});
+
+test("parseExtensionImport: некоректні заявка чи джерело просто не передаються", () => {
+  const result = parseExtensionImport({ ids: ["1"], taskId: "12a", sourceId: -1 });
+  assert.deepEqual(result, {
+    ok: true,
+    value: { ids: ["1"], taskId: undefined, sourceId: undefined },
+  });
+});
+
+test("parseExtensionImport: помилки", () => {
+  assert.equal(parseExtensionImport(null).ok, false);
+  assert.equal(parseExtensionImport({ ids: "1,2" }).ok, false);
+  assert.equal(parseExtensionImport({ ids: ["x"] }).ok, false);
+  const tooMany = parseExtensionImport({
+    ids: Array.from({ length: 101 }, (_, index) => String(index + 1)),
+  });
+  assert.deepEqual(tooMany, { ok: false, error: "Не більше 100 ID за раз, зараз 101" });
+});

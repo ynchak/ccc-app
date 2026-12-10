@@ -80,6 +80,7 @@ import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, Product } from "@/lib/types";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { openWorkspaceMode } from "@/lib/workspace-mode";
+import { useExtensionImport } from "@/lib/store/extension-import-store";
 
 
 function withFilteredClusters(
@@ -209,6 +210,11 @@ export function CategoryApp() {
   const [importOpen, setImportOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [groupingImportOpen, setGroupingImportOpen] = useState(false);
+  // ID из расширения, пришедшие, пока был виден этот экран.
+  const extensionRequest = useExtensionImport((s) => s.request);
+  const extensionImport =
+    extensionRequest?.target === "categories" ? extensionRequest : null;
+  const clearExtensionImport = useExtensionImport((s) => s.clear);
   /** Итог загрузки для группировки: переключаемся, когда окно закроется. */
   const groupingImportRef = useRef({ imported: false, suggestions: false });
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
@@ -988,10 +994,17 @@ export function CategoryApp() {
       />
 
       <ImportChooser
-        open={chooserOpen}
-        onOpenChange={setChooserOpen}
+        open={chooserOpen || extensionImport?.mode === null}
+        onOpenChange={(open) => {
+          if (!open && extensionImport) clearExtensionImport();
+          setChooserOpen(open);
+        }}
         onChoose={(mode) => {
           setChooserOpen(false);
+          if (extensionImport) {
+            useExtensionImport.getState().choose(mode);
+            return;
+          }
           // Файл выбирается на этом экране, а режим переключается только
           // после успешной загрузки, как и в обратную сторону.
           if (mode === "categories") setImportOpen(true);
@@ -999,8 +1012,14 @@ export function CategoryApp() {
         }}
       />
       <ImportDialog
-        open={groupingImportOpen}
-        onOpenChange={setGroupingImportOpen}
+        open={groupingImportOpen || extensionImport?.mode === "grouping"}
+        onOpenChange={(open) => {
+          if (!open && extensionImport) clearExtensionImport();
+          setGroupingImportOpen(open);
+        }}
+        prefill={
+          extensionImport?.mode === "grouping" ? extensionImport : undefined
+        }
         onImported={() => {
           groupingImportRef.current.imported = true;
         }}
@@ -1015,7 +1034,16 @@ export function CategoryApp() {
           openWorkspaceMode("grouping");
         }}
       />
-      <CategoryImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      <CategoryImportDialog
+        open={importOpen || extensionImport?.mode === "categories"}
+        onOpenChange={(open) => {
+          if (!open && extensionImport) clearExtensionImport();
+          setImportOpen(open);
+        }}
+        prefill={
+          extensionImport?.mode === "categories" ? extensionImport : undefined
+        }
+      />
       <AddCategoryDialog
         open={addCategoryOpen}
         onOpenChange={setAddCategoryOpen}

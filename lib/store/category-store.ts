@@ -54,6 +54,7 @@ import type {
   CategoryEntry,
   CategoryRef,
   Dataset,
+  ImportContext,
   NewCategoryCluster,
   Product,
 } from "@/lib/types";
@@ -451,6 +452,7 @@ interface CategoryState {
     fileName: string,
     text: string,
     onStage?: (stage: "parsing" | "saving") => void,
+    context?: ImportContext,
   ) => Promise<{ datasetId: number; clusterCount: number }>;
   removeDataset: (datasetId: number) => Promise<void>;
   renameDataset: (datasetId: number, name: string) => Promise<boolean>;
@@ -667,7 +669,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     }
   },
 
-  async importFile(fileName, text, onStage) {
+  async importFile(fileName, text, onStage, context) {
     set({ isLoading: true });
     try {
       onStage?.("parsing");
@@ -687,6 +689,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         header: parsed.header,
         stage: "categories",
         flow: "categories",
+        ...(context?.taskId ? { taskId: context.taskId } : {}),
       };
 
       // Датасет, товары и кластеры — одной транзакцией.
@@ -1379,6 +1382,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
           stage: "grouping",
           flow: "categories",
           sourceDatasetId: dataset.id,
+          ...(dataset.taskId ? { taskId: dataset.taskId } : {}),
         },
         productsForSave,
         groups,

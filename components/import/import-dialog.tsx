@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ImportPreviewSummary } from "@/lib/csv/preview";
+import type { ImportContext } from "@/lib/types";
 import { useAppStore } from "@/lib/store/app-store";
 import { notify } from "@/lib/store/toast-store";
 import { ensureSession } from "@/lib/api-client";
@@ -28,6 +29,7 @@ import {
   RozetkaIdsForm,
   type ImportSource,
 } from "@/components/import/rozetka-ids-form";
+import type { ExtensionImport } from "@/lib/extension-bridge";
 
 type Stage =
   | "idle"
@@ -80,7 +82,10 @@ export function ImportDialog({
   onShowSuggestions,
   onImported,
   onCloseComplete,
+  prefill,
 }: {
+  /** ID, присланные расширением: окно открывается на вкладке «ID товарів». */
+  prefill?: ExtensionImport;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Импорт завершён и Jev нашёл рекомендации по объединению. */
@@ -101,7 +106,9 @@ export function ImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [suggestColors, setSuggestColors] = useState(false);
-  const [source, setSource] = useState<ImportSource>("file");
+  // Пока пользователь не переключил сам, источник берётся из присланного.
+  const [sourceChoice, setSource] = useState<ImportSource | null>(null);
+  const source: ImportSource = sourceChoice ?? (prefill ? "ids" : "file");
   /** Названия готовы, идёт проверка групп (Jev). */
   const [checkingGroups, setCheckingGroups] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewSummary | null>(null);
@@ -121,6 +128,7 @@ export function ImportDialog({
     setPreview(null);
     setIsDragging(false);
     setSuggestColors(false);
+    setSource(null);
   };
 
   const resolvePreview = (proceed: boolean) => {
@@ -165,6 +173,7 @@ export function ImportDialog({
   const processContent = async (
     fileName: string,
     readContent: () => Promise<string>,
+    context?: ImportContext,
   ) => {
     if (busy) return;
     setError(null);
@@ -190,6 +199,7 @@ export function ImportDialog({
           setStage(nextStage);
         },
         handlePreview,
+        context,
       );
       if (!imported) return;
       saved = true;
@@ -346,8 +356,11 @@ export function ImportDialog({
 
             {source === "ids" ? (
               <RozetkaIdsForm
+                prefill={prefill}
                 onLoaded={(csv) =>
-                  void processContent("rozetka.csv", async () => csv)
+                  void processContent("rozetka.csv", async () => csv, {
+                    taskId: prefill?.taskId,
+                  })
                 }
               />
             ) : (

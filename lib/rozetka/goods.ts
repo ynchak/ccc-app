@@ -195,8 +195,13 @@ const BASE_COLUMNS = [
  * CSV в формате выгрузки: те же базовые колонки и характеристики как
  * `Название;ID` (ID атрибутов на сайте и в выгрузке одни и те же).
  * Несколько значений — через запятую, как в выгрузке («L,XL»).
+ * `sourceId` — источник Gomer (на сайте его нет, приходит из расширения):
+ * с ним у товаров работают ссылки в Gomer.
  */
-export function goodsToCsv(goods: RozetkaGoods[]): string {
+export function goodsToCsv(
+  goods: RozetkaGoods[],
+  { sourceId }: { sourceId?: string } = {},
+): string {
   const attributeColumns: string[] = [];
   const seen = new Set<string>();
   for (const item of goods) {
@@ -207,6 +212,13 @@ export function goodsToCsv(goods: RozetkaGoods[]): string {
       attributeColumns.push(column);
     }
   }
+
+  const source = sourceId?.trim();
+  const fields = [
+    ...BASE_COLUMNS,
+    ...(source ? ["gomer_sync_source_id"] : []),
+    ...attributeColumns,
+  ];
 
   const rows = goods.map((item) => {
     const byColumn = new Map(
@@ -225,12 +237,10 @@ export function goodsToCsv(goods: RozetkaGoods[]): string {
       item.price,
       item.article,
       pythonList(item.imageUrls),
+      ...(source ? [source] : []),
       ...attributeColumns.map((column) => byColumn.get(column) ?? ""),
     ];
   });
 
-  return Papa.unparse({
-    fields: [...BASE_COLUMNS, ...attributeColumns],
-    data: rows,
-  });
+  return Papa.unparse({ fields, data: rows });
 }

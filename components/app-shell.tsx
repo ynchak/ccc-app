@@ -81,6 +81,7 @@ import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { setSetting } from "@/lib/db/idb";
 import { CATEGORY_ACTIVE_DATASET_KEY } from "@/lib/settings-keys";
 import { openWorkspaceMode } from "@/lib/workspace-mode";
+import { useExtensionImport } from "@/lib/store/extension-import-store";
 
 /** Зона создания новой группы перетаскиванием. */
 function NewGroupDropZone({
@@ -190,6 +191,11 @@ export function AppShell() {
   const [importOpen, setImportOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [categoryImportOpen, setCategoryImportOpen] = useState(false);
+  // ID из расширения, пришедшие, пока был виден этот экран.
+  const extensionRequest = useExtensionImport((s) => s.request);
+  const extensionImport =
+    extensionRequest?.target === "grouping" ? extensionRequest : null;
+  const clearExtensionImport = useExtensionImport((s) => s.clear);
   const [isExporting, setIsExporting] = useState(false);
   const [isCleaningTitles, setIsCleaningTitles] = useState(false);
   const [suggestionsOpenLocal, setSuggestionsOpenLocal] = useState(false);
@@ -614,6 +620,10 @@ export function AppShell() {
 
   const handleChooseImport = (mode: ImportMode) => {
     setChooserOpen(false);
+    if (extensionImport) {
+      useExtensionImport.getState().choose(mode);
+      return;
+    }
     // Файл для категорий выбирается прямо здесь: экран переключается
     // только после загрузки, а не на старый файл под окном импорта.
     if (mode === "grouping") setImportOpen(true);
@@ -820,20 +830,35 @@ export function AppShell() {
       </div>
 
       <ImportChooser
-        open={chooserOpen}
-        onOpenChange={setChooserOpen}
+        open={chooserOpen || extensionImport?.mode === null}
+        onOpenChange={(open) => {
+          if (!open && extensionImport) clearExtensionImport();
+          setChooserOpen(open);
+        }}
         onChoose={handleChooseImport}
       />
 
       <CategoryImportDialog
-        open={categoryImportOpen}
-        onOpenChange={setCategoryImportOpen}
+        open={categoryImportOpen || extensionImport?.mode === "categories"}
+        onOpenChange={(open) => {
+          if (!open && extensionImport) clearExtensionImport();
+          setCategoryImportOpen(open);
+        }}
         onImported={() => openWorkspaceMode("categories")}
+        prefill={
+          extensionImport?.mode === "categories" ? extensionImport : undefined
+        }
       />
 
       <ImportDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
+        open={importOpen || extensionImport?.mode === "grouping"}
+        onOpenChange={(open) => {
+          if (!open && extensionImport) clearExtensionImport();
+          setImportOpen(open);
+        }}
+        prefill={
+          extensionImport?.mode === "grouping" ? extensionImport : undefined
+        }
         onShowSuggestions={() => {
           pendingSuggestionsRef.current = true;
         }}

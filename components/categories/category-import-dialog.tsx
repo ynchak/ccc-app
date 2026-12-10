@@ -20,7 +20,9 @@ import {
   RozetkaIdsForm,
   type ImportSource,
 } from "@/components/import/rozetka-ids-form";
+import type { ExtensionImport } from "@/lib/extension-bridge";
 import { useCategoryStore } from "@/lib/store/category-store";
+import type { ImportContext } from "@/lib/types";
 import { notify } from "@/lib/store/toast-store";
 
 type Stage = "idle" | "parsing" | "saving" | "error";
@@ -30,7 +32,10 @@ export function CategoryImportDialog({
   open,
   onOpenChange,
   onImported,
+  prefill,
 }: {
+  /** ID, присланные расширением: окно открывается на вкладке «ID товарів». */
+  prefill?: ExtensionImport;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Файл сохранён и стал активным в режиме категорий. */
@@ -41,7 +46,9 @@ export function CategoryImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
   const [isDragging, setIsDragging] = useState(false);
-  const [source, setSource] = useState<ImportSource>("file");
+  // Пока пользователь не переключил сам, источник берётся из присланного.
+  const [sourceChoice, setSource] = useState<ImportSource | null>(null);
+  const source: ImportSource = sourceChoice ?? (prefill ? "ids" : "file");
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = stage === "parsing" || stage === "saving";
 
@@ -49,6 +56,7 @@ export function CategoryImportDialog({
     setStage("idle");
     setError(null);
     setFileName("");
+    setSource(null);
     setIsDragging(false);
   };
 
@@ -59,6 +67,7 @@ export function CategoryImportDialog({
   const processContent = async (
     name: string,
     readContent: () => Promise<string>,
+    context?: ImportContext,
   ) => {
     if (busy) return;
     setError(null);
@@ -70,9 +79,14 @@ export function CategoryImportDialog({
       if (!content.trim()) {
         throw new Error("Файл порожній — немає даних для розбору.");
       }
-      const result = await importFile(name, content, (nextStage) => {
-        setStage(nextStage);
-      });
+      const result = await importFile(
+        name,
+        content,
+        (nextStage) => {
+          setStage(nextStage);
+        },
+        context,
+      );
       notify(
         `Файл завантажено: ${result.clusterCount} кластерів.`,
         "success",
@@ -133,8 +147,11 @@ export function CategoryImportDialog({
 
             {source === "ids" ? (
               <RozetkaIdsForm
+                prefill={prefill}
                 onLoaded={(csv) =>
-                  void processContent("rozetka.csv", async () => csv)
+                  void processContent("rozetka.csv", async () => csv, {
+                    taskId: prefill?.taskId,
+                  })
                 }
               />
             ) : (

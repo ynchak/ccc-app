@@ -128,7 +128,16 @@ test("goodsToCsv: звичайний імпорт читає товар як і�
   assert.equal(a.gomerSyncSourceId, "");
 
   assert.equal(b.goodsTitle, "Костюм 'Hugo' 48");
+  assert.equal(b.gomerSyncSourceId, "");
   assert.equal(b.height, "110-116");
   assert.equal(b.size, null);
   assert.deepEqual(b.imageUrls, []);
+});
+
+test("goodsToCsv: джерело Gomer з розширення потрапляє в усі товари", () => {
+  const goods = buildGoods("610947494", mainRu, mainUa, characteristics);
+  const { products } = parseCsv(goodsToCsv([goods], { sourceId: "6457" }));
+  assert.equal(products[0].gomerSyncSourceId, "6457");
+  assert.equal(products[0].size, "L,XL");
+  assert.equal(products[0].color, "Синий");
 });

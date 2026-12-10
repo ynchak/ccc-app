@@ -67,7 +67,13 @@ import {
 import { toggleInSet } from "@/lib/set";
 import { GROUPING_ACTIVE_DATASET_KEY } from "@/lib/settings-keys";
 import { safeLocalStorage } from "@/lib/store/safe-storage";
-import type { Dataset, Group, NewGroup, Product } from "@/lib/types";
+import type {
+  Dataset,
+  Group,
+  ImportContext,
+  NewGroup,
+  Product,
+} from "@/lib/types";
 
 /** Сортировка групп. */
 export type SortBy = "order" | "title" | "count" | "category";
@@ -225,6 +231,7 @@ interface AppState {
     text: string,
     onStage?: (stage: "grouping" | "saving") => void,
     onPreview?: (summary: ImportPreviewSummary) => Promise<boolean>,
+    context?: ImportContext,
   ) => Promise<{ datasetId: number; autoMergedCount: number } | null>;
   switchDataset: (datasetId: number) => Promise<void>;
   removeDataset: (datasetId: number) => Promise<void>;
@@ -830,7 +837,7 @@ export const useAppStore = create<AppState>()(
       await syncWithDb(false);
     },
 
-    async importFile(fileName, text, onStage, onPreview) {
+    async importFile(fileName, text, onStage, onPreview, context) {
       set({ isLoading: true });
       try {
         onStage?.("grouping");
@@ -862,6 +869,7 @@ export const useAppStore = create<AppState>()(
             autoMergedCount,
             columnMap,
             header,
+            ...(context?.taskId ? { taskId: context.taskId } : {}),
           },
           parsed,
           merged,
