@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
@@ -296,6 +296,18 @@ export function GroupViewToolbar({
   const counters = useCounters();
   const categories = useCategories();
 
+  // Текст поля живёт здесь и меняется сразу; в стор он уходит с задержкой.
+  // Если бы поле брало значение из стора, React до конца задержки
+  // возвращал бы старый текст: буквы появлялись с опозданием и терялись.
+  const [searchText, setSearchText] = useState(search);
+  // Поиск сменили снаружи (очистка, другой файл, возврат к месту) —
+  // показываем новое значение. Своё отложенное значение совпадает с полем.
+  const [syncedSearch, setSyncedSearch] = useState(search);
+  if (search !== syncedSearch) {
+    setSyncedSearch(search);
+    setSearchText(search);
+  }
+
   // Debounce поиска, чтобы не перерендеривать весь список при каждом нажатии клавиши.
   const searchDebounceRef = useRef<number | null>(null);
   const cancelDebounce = () => {
@@ -348,15 +360,18 @@ export function GroupViewToolbar({
 
       <SearchField
         className="max-w-md min-w-48 flex-1"
-        value={search}
-        hasValue={Boolean(search)}
+        value={searchText}
+        hasValue={Boolean(searchText)}
         onClear={() => {
           cancelDebounce();
+          setSearchText("");
           onSearchChange("");
         }}
-        onChange={(event) =>
-          handleSearchDebounced((event.target as HTMLInputElement).value)
-        }
+        onChange={(event) => {
+          const value = (event.target as HTMLInputElement).value;
+          setSearchText(value);
+          handleSearchDebounced(value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -364,9 +379,10 @@ export function GroupViewToolbar({
             cancelDebounce();
             onSearchChange((event.target as HTMLInputElement).value);
           }
-          if (event.key === "Escape" && search) {
+          if (event.key === "Escape" && searchText) {
             event.preventDefault();
             cancelDebounce();
+            setSearchText("");
             onSearchChange("");
           }
         }}

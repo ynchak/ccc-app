@@ -3,6 +3,7 @@
 import {
   Fragment,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -146,7 +147,14 @@ export function AppShell() {
   const productToGroup = useAppStore((s) => s.productToGroup);
   const undoStack = useAppStore((s) => s.undoStack);
   const mergeSuggestions = useAppStore((s) => s.mergeSuggestions);
-  const page = useAppStore((s) => s.page);
+  // Поиск и страница откладываются вместе: список по новому запросу
+  // считается и рисуется в фоне, ввод не ждёт перерисовки карточек.
+  const storeSearch = useAppStore((s) => s.search);
+  const storePage = useAppStore((s) => s.page);
+  const search = useDeferredValue(storeSearch);
+  const page = useDeferredValue(storePage);
+  /** Отложенный список догнал стор: на экране то, что выбрано. */
+  const listSettled = search === storeSearch && page === storePage;
   const pageSize = useAppStore((s) => s.pageSize);
   const setPage = useAppStore((s) => s.setPage);
   const setPageSize = useAppStore((s) => s.setPageSize);
@@ -162,7 +170,7 @@ export function AppShell() {
   const detachProducts = useAppStore((s) => s.detachProducts);
   const cleanTitlesWithLlm = useAppStore((s) => s.cleanTitlesWithLlm);
 
-  const visibleGroups = useVisibleGroups();
+  const visibleGroups = useVisibleGroups(search);
 
   const categoryGroupCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -224,7 +232,9 @@ export function AppShell() {
   }, [activeDatasetId, pageData.page, pageSize]);
 
   useEffect(() => {
-    if (!restoreGroupRequest) return;
+    // Ждём, пока отложенный список дорисуется: иначе нужной группы ещё
+    // нет на экране.
+    if (!restoreGroupRequest || !listSettled) return;
     const frame = requestAnimationFrame(() => {
       const container = mainRef.current;
       if (!container) {
@@ -251,7 +261,7 @@ export function AppShell() {
       clearRestoreGroupRequest();
     });
     return () => cancelAnimationFrame(frame);
-  }, [restoreGroupRequest, clearRestoreGroupRequest]);
+  }, [restoreGroupRequest, clearRestoreGroupRequest, listSettled]);
 
   useEffect(() => {
     const container = mainRef.current;

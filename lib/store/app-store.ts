@@ -1857,12 +1857,17 @@ function buildStableOrder(
  * списке. Полная пересортировка происходит при смене режима сортировки,
  * загрузке/смене файла или по кнопке «Пересортировать».
  */
-export function useVisibleGroups(): Group[] {
+/**
+ * Видимые группы. `search` — запрос вместо текущего из стора (экран
+ * группировки передаёт отложенный, чтобы ввод не ждал перерисовки).
+ */
+export function useVisibleGroups(search?: string): Group[] {
   const groups = useAppStore((s) => s.groups);
   const products = useAppStore((s) => s.products);
   const orderedGroupIds = useAppStore((s) => s.orderedGroupIds);
   const sortBy = useAppStore((s) => s.sortBy);
-  const search = useAppStore((s) => s.search);
+  const storeSearch = useAppStore((s) => s.search);
+  const query = search ?? storeSearch;
   const categoryFilter = useAppStore((s) => s.categoryFilter);
   const quickFilter = useAppStore((s) => s.quickFilter);
 
@@ -1873,7 +1878,7 @@ export function useVisibleGroups(): Group[] {
         products,
         orderedGroupIds,
         sortBy,
-        search,
+        search: query,
         categoryFilter,
         quickFilter,
       }),
@@ -1882,7 +1887,7 @@ export function useVisibleGroups(): Group[] {
       products,
       orderedGroupIds,
       sortBy,
-      search,
+      query,
       categoryFilter,
       quickFilter,
     ],
