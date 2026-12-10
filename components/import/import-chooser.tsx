@@ -91,16 +91,15 @@ function Choice({
 }
 
 /**
- * Загрузка, выбранная на странице другого режима: страница назначения
- * показывает окно импорта сразу после перехода. Next сохраняет состояние
- * уже открытых страниц, поэтому флаг реактивный, а не начальное значение.
+ * Рекомендации Jev после загрузки, начатой на экране категорий: окно
+ * рекомендаций живёт в группировке и открывается, когда она станет видна.
  */
-export const usePendingImport = create<{
-  mode: ImportMode | null;
-  request: (mode: ImportMode) => void;
+export const usePendingSuggestions = create<{
+  requested: boolean;
+  request: () => void;
   clear: () => void;
 }>((set) => ({
-  mode: null,
-  request: (mode) => set({ mode }),
-  clear: () => set({ mode: null }),
+  requested: false,
+  request: () => set({ requested: true }),
+  clear: () => set({ requested: false }),
 }));

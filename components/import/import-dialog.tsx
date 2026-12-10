@@ -73,12 +73,15 @@ export function ImportDialog({
   open,
   onOpenChange,
   onShowSuggestions,
+  onImported,
   onCloseComplete,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Импорт завершён и Jev нашёл рекомендации по объединению. */
   onShowSuggestions?: () => void;
+  /** Файл сохранён (даже если названия подготовить не удалось). */
+  onImported?: () => void;
   /** Окно импорта полностью закрылось (анимация завершена). */
   onCloseComplete?: () => void;
 }) {
@@ -91,7 +94,6 @@ export function ImportDialog({
     setStageState(next);
   };
   const [error, setError] = useState<string | null>(null);
-  const [fileSaved, setFileSaved] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [suggestColors, setSuggestColors] = useState(false);
   /** Названия готовы, идёт проверка групп (Jev). */
@@ -109,7 +111,6 @@ export function ImportDialog({
   const reset = () => {
     setStage("idle");
     setError(null);
-    setFileSaved(false);
     setCheckingGroups(false);
     setPreview(null);
     setIsDragging(false);
@@ -153,9 +154,10 @@ export function ImportDialog({
   const handleFile = async (file: File) => {
     if (busy) return;
     setError(null);
-    setFileSaved(false);
     setCheckingGroups(false);
     setStage("grouping");
+    /** Файл уже сохранён: при ошибке не предлагаем выбирать его заново. */
+    let saved = false;
 
     try {
       // Обработка долгая и в конце обращается к серверу: с истёкшей
@@ -176,7 +178,8 @@ export function ImportDialog({
         handlePreview,
       );
       if (!imported) return;
-      setFileSaved(true);
+      saved = true;
+      onImported?.();
       setStage("cleaning");
 
       const result = await cleanTitlesWithLlm(undefined, {
@@ -218,7 +221,7 @@ export function ImportDialog({
           : "Не вдалося обробити файл";
 
       // Если файл уже сохранён, не предлагаем выбирать его заново.
-      if (fileSaved) {
+      if (saved) {
         notify(
           `Файл завантажено, але назви груп не підготовлено: ${message}`,
           "error",

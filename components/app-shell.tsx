@@ -21,7 +21,7 @@ import { FlowSteps } from "@/components/flow-steps";
 import {
   ImportChooser,
   type ImportMode,
-  usePendingImport,
+  usePendingSuggestions,
 } from "@/components/import/import-chooser";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { useFilesStore } from "@/lib/store/files-store";
@@ -179,19 +179,19 @@ export function AppShell() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
-  const [importOpenLocal, setImportOpenLocal] = useState(false);
-  // Окно импорта могли запросить со страницы другого режима.
-  const importRequested = usePendingImport((s) => s.mode === "grouping");
-  const importOpen = importOpenLocal || importRequested;
-  const setImportOpen = (open: boolean) => {
-    if (!open) usePendingImport.getState().clear();
-    setImportOpenLocal(open);
-  };
+  const [importOpen, setImportOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [categoryImportOpen, setCategoryImportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isCleaningTitles, setIsCleaningTitles] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [suggestionsOpenLocal, setSuggestionsOpenLocal] = useState(false);
+  // Рекомендации могли прийти из загрузки на экране категорий.
+  const suggestionsRequested = usePendingSuggestions((s) => s.requested);
+  const suggestionsOpen = suggestionsOpenLocal || suggestionsRequested;
+  const setSuggestionsOpen = (open: boolean) => {
+    if (!open) usePendingSuggestions.getState().clear();
+    setSuggestionsOpenLocal(open);
+  };
   const [mergeGroupIds, setMergeGroupIds] = useState<number[] | null>(null);
   const [moveProductIds, setMoveProductIds] = useState<number[] | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<Product | null>(null);

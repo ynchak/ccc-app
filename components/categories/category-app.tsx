@@ -25,8 +25,9 @@ import { CategoryPicker } from "@/components/categories/category-picker";
 import { FlowSteps } from "@/components/flow-steps";
 import {
   ImportChooser,
-  usePendingImport,
+  usePendingSuggestions,
 } from "@/components/import/import-chooser";
+import { ImportDialog } from "@/components/import/import-dialog";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { AppHeader } from "@/components/app-header";
 import { Toaster, useBottomBarOffset } from "@/components/toaster";
@@ -207,6 +208,9 @@ export function CategoryApp() {
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const [importOpen, setImportOpen] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [groupingImportOpen, setGroupingImportOpen] = useState(false);
+  /** Итог загрузки для группировки: переключаемся, когда окно закроется. */
+  const groupingImportRef = useRef({ imported: false, suggestions: false });
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [bulkRenameOpen, setBulkRenameOpen] = useState(false);
   const [bulkColorOpen, setBulkColorOpen] = useState(false);
@@ -988,11 +992,27 @@ export function CategoryApp() {
         onOpenChange={setChooserOpen}
         onChoose={(mode) => {
           setChooserOpen(false);
+          // Файл выбирается на этом экране, а режим переключается только
+          // после успешной загрузки, как и в обратную сторону.
           if (mode === "categories") setImportOpen(true);
-          else {
-            usePendingImport.getState().request("grouping");
-            openWorkspaceMode("grouping");
-          }
+          else setGroupingImportOpen(true);
+        }}
+      />
+      <ImportDialog
+        open={groupingImportOpen}
+        onOpenChange={setGroupingImportOpen}
+        onImported={() => {
+          groupingImportRef.current.imported = true;
+        }}
+        onShowSuggestions={() => {
+          groupingImportRef.current.suggestions = true;
+        }}
+        onCloseComplete={() => {
+          const { imported, suggestions } = groupingImportRef.current;
+          groupingImportRef.current = { imported: false, suggestions: false };
+          if (!imported) return;
+          if (suggestions) usePendingSuggestions.getState().request();
+          openWorkspaceMode("grouping");
         }}
       />
       <CategoryImportDialog open={importOpen} onOpenChange={setImportOpen} />
