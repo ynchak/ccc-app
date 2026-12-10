@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   bridgeMessage,
   parseExtensionImport,
+  parseKrustyResult,
   readExtensionMessage,
 } from "@/lib/extension-bridge";
 
@@ -54,4 +55,13 @@ test("parseExtensionImport: помилки", () => {
     ids: Array.from({ length: 101 }, (_, index) => String(index + 1)),
   });
   assert.deepEqual(tooMany, { ok: false, error: "Не більше 100 ID за раз, зараз 101" });
+});
+
+test("відповідь розширення про Krusty", () => {
+  assert.deepEqual(parseKrustyResult({ ok: true }), { ok: true });
+  assert.deepEqual(
+    parseKrustyResult({ ok: false, error: "Немає поля «Флоу»" }),
+    { ok: false, error: "Немає поля «Флоу»" },
+  );
+  assert.equal(parseKrustyResult(undefined).ok, false);
 });

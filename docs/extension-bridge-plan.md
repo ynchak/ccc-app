@@ -65,8 +65,9 @@
 | `ping` | extension | — | Есть ли на вкладке живой сервис. |
 | `import-ids` | extension | `{ ids: string[], taskId?: string, sourceId?: string, mode?: "grouping" \| "categories" }` | Открыть окно загрузки с этими ID. |
 | `import-ids:accepted` | app | `{ count }` | Окно открыто (загрузку пользователь подтверждает сам). |
-| `send-to-grouping` | app | `{ files: { name, base64 }[], fields: {...} }` | Передать файл(ы) и поля в систему группировки. |
-| `send-to-grouping:result` | extension | `{ ok, error? }` | Форма заполнена или что пошло не так. |
+| `send-to-krusty` | app | `{ flow: "Групування товарів", taskId?: string, files: { name, base64 }[] }` | Открыть Krusty и заполнить форму. |
+| `send-to-krusty:received` | extension | — | Расширение приняло запрос (сразу; без него через 3 с Akin пишет, что расширение не отвечает). |
+| `send-to-krusty:result` | extension | `{ ok, error? }` | Форма заполнена или что пошло не так (ждём до 3 мин: может понадобиться вход). |
 
 ### Безопасность
 
@@ -148,7 +149,7 @@ https://gomer.rozetka.company[/ukr]/gomer/items/source/<источник>?…&It
 
 ## Направление 2: файл в систему группировки
 
-Идея: кнопка в Akin «Відправити в Krusty» вместо «скачать файл →
+Кнопка в Akin «У Krusty» вместо «скачать файл →
 открыть Krusty → заполнить поля → выбрать файл».
 
 - Сервис собирает тот же XLSX, что и при экспорте (`buildExportFiles`):
@@ -162,17 +163,37 @@ https://gomer.rozetka.company[/ukr]/gomer/items/source/<источник>?…&It
   `input`/`change`, иначе Vue его не заметит. Отправляет форму
   пользователь.
 
-Нужно выяснить до начала:
+Форма Krusty: `https://gomer.rozetka.company/gomerApp/#/krusty/bring`
+(Vuetify 3). Разметка снята 2026-12-10:
 
-Форма Krusty: `https://gomer.rozetka.company/gomerApp/#/krusty/bring`.
-Поля: **Флоу**, **номер заявки в Lisa** (это `bpm_number` из адреса
-Gomer: модуль расширения `fillTask` шлёт его как номер заявки в API Lisa)
-и **файл**.
+| Поле | Разметка | Что ставить |
+|---|---|---|
+| **Флоу** (обязательное) | `v-autocomplete`, `<input id="input-0" type="text">` внутри `.v-field[role=combobox]`; пункты — в меню в `.v-overlay-container` | «Групування товарів»: ввести текст в поле (нативный setter + `input`), дождаться пункта с этим текстом в меню и кликнуть его |
+| Название импорта | `<input id="input-3" type="text">` | не трогаем (необязательное) |
+| **Номер заявки в Lisa** (обязательное) | `<input id="input-5" type="number">` | `taskId` (номер заявки) |
+| **Файл** | `vue-upload-component`: `<input type="file" id="file" name="file" multiple>` в `span.file-uploads` | файл(ы) через `DataTransfer` + событие `change` |
+| Кнопка «Добавить задание» | `button.v-btn`, `disabled`, пока форма не заполнена | не нажимаем: отправляет пользователь |
 
-- [ ] Что выбирать во «Флоу» и зависит ли это от режима Akin
-  (группировка / категории).
-- [ ] Один файл или несколько: в режиме категорий экспорт даёт
-  `-categories.xlsx` и `-changes.xlsx` — куда отправляется каждый.
+- `id` полей вида `input-N` Vuetify раздаёт по порядку: искать поле по
+  тексту его `label` («Флоу», «Номер заявки в Lisa»), а не по `id`.
+- После «Флоу» в разметке три `<!--v-if-->`: выбор флоу, вероятно,
+  показывает дополнительные поля.
+
+Сделано (2026-12-10), в браузере ещё не проверено:
+
+- Akin: кнопка «У Krusty» рядом с «Експорт XLSX» в группировке. Те же
+  проверки перед экспортом, тот же файл (`buildExportBlobs`), номер
+  заявки — `dataset.taskId` из Gomer. Для файлов из потока Категорий
+  (`-categories.xlsx`, `-changes.xlsx`) кнопки нет: только скачивание.
+  Файлы: `lib/krusty-send.ts`, `lib/export/unified-xlsx.ts`,
+  `components/app-shell.tsx`, `components/groups/group-toolbar.tsx`.
+- Расширение: `services/akin/modules/bridge.js` принимает
+  `send-to-krusty`; service worker находит вкладку Krusty (лучше уже с
+  `#/krusty/bring`) или открывает её и ждёт `KRUSTY_READY`;
+  `services/krusty/modules/fillFromAkin.js` заполняет «Флоу», номер
+  заявки и файл. «Добавить задание» не нажимает.
+- Заполняем только флоу, номер заявки и файл; остальное в форме не
+  трогаем.
 
 ## Открытые вопросы
 

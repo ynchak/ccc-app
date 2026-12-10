@@ -65,7 +65,12 @@ import {
 import { PRODUCT_DRAG_TYPE, hasDragType, readDragIds } from "@/lib/dnd";
 import { cleanupNotice } from "@/lib/cleanup/notice";
 import { MAX_AI_CLEANUP_RUNS } from "@/lib/ai-limits";
-import { exportUnifiedXlsx } from "@/lib/export/unified-xlsx";
+import {
+  buildExportBlobs,
+  exportUnifiedXlsx,
+} from "@/lib/export/unified-xlsx";
+import { KRUSTY_GROUPING_FLOW } from "@/lib/extension-bridge";
+import { sendToKrusty, toKrustyFiles } from "@/lib/krusty-send";
 import { paginate } from "@/lib/pagination";
 import { groupsLabel } from "@/lib/plural";
 import {
@@ -139,6 +144,8 @@ interface SearchOrigin {
 /**
  * Основной экран приложения.
  */
+type ExportTarget = "file" | "krusty";
+
 export function AppShell() {
   const init = useAppStore((s) => s.init);
   const datasets = useAppStore((s) => s.datasets);
@@ -211,6 +218,9 @@ export function AppShell() {
   const [detailsTarget, setDetailsTarget] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Group | null>(null);
   const [exportWarnings, setExportWarnings] = useState<string[] | null>(null);
+  /** Куда идёт файл после проверки: скачать или передать в Krusty. */
+  const [exportTarget, setExportTarget] = useState<ExportTarget>("file");
+  const [isSendingToKrusty, setIsSendingToKrusty] = useState(false);
 
   const mainRef = useRef<HTMLElement>(null);
   const searchOriginRef = useRef<SearchOrigin | null>(null);
@@ -526,17 +536,60 @@ export function AppShell() {
     }
   };
 
-  const handleExport = () => {
+  // В Krusty уходит только файл обычной группировки (флоу «Групування
+  // товарів»); файлы из потока Категорий пока только скачиваются.
+  const canSendToKrusty = activeDataset?.flow !== "categories";
+
+  const runSendToKrusty = async () => {
+    if (!activeDataset) return;
+    setIsSendingToKrusty(true);
+    try {
+      const files = await buildExportBlobs(
+        [...products.values()],
+        activeDataset.name,
+        { flow: "grouping", groups: [...groups.values()], productToGroup },
+      );
+      if (files.length === 0) {
+        notify("У файлі немає товарів для Krusty", "error");
+        return;
+      }
+      const result = await sendToKrusty({
+        flow: KRUSTY_GROUPING_FLOW,
+        taskId: activeDataset.taskId,
+        files: await toKrustyFiles(files),
+      });
+      if (!result.ok) {
+        notify(result.error, "error");
+        return;
+      }
+      notify(
+        activeDataset.taskId
+          ? "Форму Krusty заповнено. Перевірте її й натисніть «Добавить задание»."
+          : "Форму Krusty заповнено, крім номера заявки в Lisa: впишіть його й натисніть «Добавить задание».",
+        "success",
+      );
+    } catch {
+      notify("Не вдалося передати файл у Krusty", "error");
+    } finally {
+      setIsSendingToKrusty(false);
+    }
+  };
+
+  const runTarget = (target: ExportTarget) =>
+    target === "krusty" ? runSendToKrusty() : runExport();
+
+  const startExport = (target: ExportTarget) => {
     if (!activeDataset) return;
     if (products.size === 0) {
       notify("У файлі немає товарів для експорту", "error");
       return;
     }
+    setExportTarget(target);
     if (exportIssues.length > 0) {
       setExportWarnings(exportIssues);
       return;
     }
-    void runExport();
+    void runTarget(target);
   };
 
   const handleUndo = () => {
@@ -685,8 +738,12 @@ export function AppShell() {
           actions={
             activeDataset ? (
               <GroupHeaderActions
-                onExport={handleExport}
+                onExport={() => startExport("file")}
                 isExporting={isExporting}
+                onSendToKrusty={
+                  canSendToKrusty ? () => startExport("krusty") : undefined
+                }
+                isSendingToKrusty={isSendingToKrusty}
                 onUndo={handleUndo}
                 canUndo={undoStack.length > 0}
                 onCleanTitles={() => void handleCleanTitles()}
@@ -951,10 +1008,12 @@ export function AppShell() {
             <AlertDialogAction
               onClick={() => {
                 setExportWarnings(null);
-                void runExport();
+                void runTarget(exportTarget);
               }}
             >
-              Все одно експортувати
+              {exportTarget === "krusty"
+                ? "Все одно передати в Krusty"
+                : "Все одно експортувати"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

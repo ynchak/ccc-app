@@ -105,3 +105,32 @@ export function bridgeMessage(
     ...(payload === undefined ? {} : { payload }),
   };
 }
+
+/** Флоу, который выбирается в Krusty для файла группировки. */
+export const KRUSTY_GROUPING_FLOW = "Групування товарів";
+
+/** Файл для Krusty: сообщения расширения передают только JSON. */
+export interface KrustyFile {
+  name: string;
+  base64: string;
+}
+
+/** Что Akin просит расширение вписать в форму Krusty. */
+export interface SendToKrustyPayload {
+  flow: string;
+  /** Номер заявки в Lisa; без него поле остаётся пустым. */
+  taskId?: string;
+  files: KrustyFile[];
+}
+
+export type KrustyResult = { ok: true } | { ok: false; error: string };
+
+/** Ответ расширения на `send-to-krusty`. */
+export function parseKrustyResult(payload: unknown): KrustyResult {
+  if (isRecord(payload) && payload.ok === true) return { ok: true };
+  const error =
+    isRecord(payload) && typeof payload.error === "string" && payload.error
+      ? payload.error
+      : "Розширення не змогло заповнити форму Krusty";
+  return { ok: false, error };
+}

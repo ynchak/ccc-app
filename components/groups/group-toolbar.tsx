@@ -14,6 +14,7 @@ import {
   MoreHorizontalIcon,
   Refresh01Icon,
   SortingAZ01Icon,
+  SentIcon,
   SparklesIcon,
   TagsIcon,
   Tick02Icon,
@@ -131,6 +132,8 @@ export function GroupHeaderMeta({ saved }: { saved: boolean }) {
 export function GroupHeaderActions({
   onExport,
   isExporting,
+  onSendToKrusty,
+  isSendingToKrusty,
   onUndo,
   canUndo,
   onCleanTitles,
@@ -145,6 +148,9 @@ export function GroupHeaderActions({
 }: {
   onExport: () => void;
   isExporting: boolean;
+  /** Передать файл в форму Krusty через расширение; нет — кнопки нет. */
+  onSendToKrusty?: () => void;
+  isSendingToKrusty: boolean;
   onUndo: () => void;
   canUndo: boolean;
   onCleanTitles: () => void;
@@ -260,6 +266,23 @@ export function GroupHeaderActions({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {onSendToKrusty ? (
+        <Button
+          variant="tonal"
+          onClick={onSendToKrusty}
+          disabled={isSendingToKrusty}
+          title="Відкрити Krusty і заповнити форму: флоу, номер заявки, файл"
+          className="ml-1"
+        >
+          <HugeiconsIcon
+            icon={isSendingToKrusty ? Loading03Icon : SentIcon}
+            data-icon="inline-start"
+            className={isSendingToKrusty ? "animate-spin" : undefined}
+          />
+          {isSendingToKrusty ? "Передаємо…" : "У Krusty"}
+        </Button>
+      ) : null}
 
       <Button onClick={onExport} disabled={isExporting} className="ml-1">
         <HugeiconsIcon icon={Download01Icon} data-icon="inline-start" />
