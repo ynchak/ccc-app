@@ -23,6 +23,11 @@ import { notify } from "@/lib/store/toast-store";
 import { ensureSession } from "@/lib/api-client";
 import { cleanupNotice } from "@/lib/cleanup/notice";
 import { groupsLabel, productsLabel } from "@/lib/plural";
+import {
+  ImportSourceSwitch,
+  RozetkaIdsForm,
+  type ImportSource,
+} from "@/components/import/rozetka-ids-form";
 
 type Stage =
   | "idle"
@@ -96,6 +101,7 @@ export function ImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [suggestColors, setSuggestColors] = useState(false);
+  const [source, setSource] = useState<ImportSource>("file");
   /** Названия готовы, идёт проверка групп (Jev). */
   const [checkingGroups, setCheckingGroups] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewSummary | null>(null);
@@ -152,6 +158,14 @@ export function ImportDialog({
   };
 
   const handleFile = async (file: File) => {
+    await processContent(file.name, () => file.text());
+  };
+
+  /** CSV из файла или собранный из товаров Rozetka — дальше одинаково. */
+  const processContent = async (
+    fileName: string,
+    readContent: () => Promise<string>,
+  ) => {
     if (busy) return;
     setError(null);
     setCheckingGroups(false);
@@ -164,13 +178,13 @@ export function ImportDialog({
       // сессией сразу отправляем на вход, а не после сохранения файла.
       if (!(await ensureSession())) return;
 
-      const content = await file.text();
+      const content = await readContent();
       if (!content.trim()) {
         throw new Error("Файл порожній — немає даних для групування.");
       }
 
       const imported = await importFile(
-        file.name,
+        fileName,
         content,
         (nextStage) => {
           setStage(nextStage);
@@ -259,7 +273,9 @@ export function ImportDialog({
         <DialogHeader>
           <DialogTitle>Завантаження CSV</DialogTitle>
           <DialogDescription>
-            Виберіть CSV-файл з товарами.
+            {source === "file"
+              ? "Виберіть CSV-файл з товарами."
+              : "Вставте ID товарів, скопійовані в розширенні."}
           </DialogDescription>
         </DialogHeader>
 
@@ -312,6 +328,8 @@ export function ImportDialog({
           </div>
         ) : stage === "idle" || stage === "error" ? (
           <>
+            <ImportSourceSwitch value={source} onChange={setSource} />
+
             <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-well p-3.5 text-sm transition-colors hover:bg-foreground/[0.06]">
               <Checkbox
                 checked={suggestColors}
@@ -326,62 +344,69 @@ export function ImportDialog({
               </span>
             </label>
 
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Вибрати CSV-файл"
-              onClick={() => inputRef.current?.click()}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  inputRef.current?.click();
+            {source === "ids" ? (
+              <RozetkaIdsForm
+                onLoaded={(csv) =>
+                  void processContent("rozetka.csv", async () => csv)
                 }
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault();
-                setIsDragging(false);
-                const file = event.dataTransfer.files[0];
-                if (file) void handleFile(file);
-              }}
-              className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-[1.5px] border-dashed p-8 text-center transition-colors outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/40 ${
-                isDragging
-                  ? "border-primary bg-primary/5"
-                  : "border-input bg-muted/40 hover:border-primary/50 hover:bg-primary/[0.03]"
-              }`}
-            >
-              <HugeiconsIcon
-                icon={FileImportIcon}
-                strokeWidth={1.5}
-                className="size-9 text-primary"
               />
-              <div className="flex flex-col items-center gap-1">
-                <p className="text-sm font-medium">Перетягніть CSV сюди</p>
-                <p className="text-xs text-muted-foreground">
-                  або натисніть, щоб вибрати файл із папки
-                </p>
-              </div>
-              <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-3 text-sm font-medium shadow-e1 ring-1 ring-hairline">
-                <HugeiconsIcon icon={FileImportIcon} className="size-4" />
-                Вибрати файл
-              </span>
-              <input
-                ref={inputRef}
-                type="file"
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void handleFile(file);
-                  event.target.value = "";
+            ) : (
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Вибрати CSV-файл"
+                onClick={() => inputRef.current?.click()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    inputRef.current?.click();
+                  }
                 }}
-              />
-            </div>
-
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setIsDragging(false);
+                  const file = event.dataTransfer.files[0];
+                  if (file) void handleFile(file);
+                }}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-[1.5px] border-dashed p-8 text-center transition-colors outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/40 ${
+                  isDragging
+                    ? "border-primary bg-primary/5"
+                    : "border-input bg-muted/40 hover:border-primary/50 hover:bg-primary/[0.03]"
+                }`}
+              >
+                <HugeiconsIcon
+                  icon={FileImportIcon}
+                  strokeWidth={1.5}
+                  className="size-9 text-primary"
+                />
+                <div className="flex flex-col items-center gap-1">
+                  <p className="text-sm font-medium">Перетягніть CSV сюди</p>
+                  <p className="text-xs text-muted-foreground">
+                    або натисніть, щоб вибрати файл із папки
+                  </p>
+                </div>
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-card px-3 text-sm font-medium shadow-e1 ring-1 ring-hairline">
+                  <HugeiconsIcon icon={FileImportIcon} className="size-4" />
+                  Вибрати файл
+                </span>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void handleFile(file);
+                    event.target.value = "";
+                  }}
+                />
+              </div>
+            )}
 
             {error ? (
               <div className="flex flex-col gap-2 rounded-xl bg-destructive/8 px-3.5 py-3 text-sm text-destructive">

@@ -516,18 +516,7 @@ export const ProductCard = memo(function ProductCard({
               Gomer
               {gomerLinks.length > 1 ? ` ×${gomerLinks.length}` : ""}
             </a>
-          ) : (
-            <span
-              className={cn(
-                PILL,
-                GLASS,
-                "cursor-default text-orange-700/40 hover:bg-background/75 dark:text-orange-300/40",
-              )}
-              title="Немає gomer_sync_source_id"
-            >
-              Gomer
-            </span>
-          )}
+          ) : null}
 
           {rozetkaUrl ? (
             <a
