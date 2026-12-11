@@ -15,7 +15,7 @@ const ACK_TIMEOUT_MS = 3000;
 const RESULT_TIMEOUT_MS = 180_000;
 
 const NO_EXTENSION =
-  "Розширення APL Helper не відповідає. Перевірте, що воно встановлене й увімкнене, і оновіть цю вкладку.";
+  "Розширення Akin Bridge не відповідає. Перевірте, що воно встановлене й увімкнене, і оновіть цю вкладку.";
 
 export function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
