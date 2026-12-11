@@ -36,6 +36,17 @@ test("пустой seller_title также даёт all", () => {
   );
 });
 
+test("номер заявки из Gomer стоит вместо продавца", () => {
+  assert.equal(
+    datasetNameFromProducts([{ sellerTitle: "KHAN" }], timestamp, "12345"),
+    "12345_1_26.11.2026",
+  );
+  assert.equal(
+    datasetNameFromProducts([{ sellerTitle: "KHAN" }], timestamp, " "),
+    "KHAN_1_26.11.2026",
+  );
+});
+
 test("дата дополняется нулями", () => {
   assert.equal(
     formatDatasetDate(new Date(2026, 0, 5).getTime()),

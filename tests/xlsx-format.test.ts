@@ -154,6 +154,23 @@ test("XLSX Группировки: один файл, 4 колонки, стро
     ["502", "Сукня <нова> & ко", "Пальто", "Сукня"],
     ["504", "Без групи", "Пальто", ""],
   ]);
+
+  const [krusty] = buildExportFiles(products, "catalog.csv", {
+    flow: "grouping",
+    forKrusty: true,
+    groups,
+    productToGroup,
+  });
+  assert.equal(krusty.fileName, "catalog.xlsx");
+  const krustyXlsx = await readXlsx(krusty);
+  assert.equal(krustyXlsx.sheetName, "Группы");
+  assert.deepEqual(krustyXlsx.rows, [
+    ["id", "Группа"],
+    ["501", "Пальто жіноче"],
+    ["503", "Пальто жіноче"],
+    ["502", "Сукня"],
+    ["504", ""],
+  ]);
 });
 
 test("XLSX потока Категорий: файлы категорий и изменений", async () => {

@@ -25,6 +25,11 @@ export interface XlsxFileSpec {
 
 export interface ExportSource {
   flow: DatasetFlow;
+  /**
+   * Файл для Krusty: только `id` и `Группа`. Название и категория в
+   * скачиваемом файле нужны человеку для проверки, Krusty их не читает.
+   */
+  forKrusty?: boolean;
   clusters?: CategoryCluster[];
   groups?: Group[];
   productToGroup?: Map<number, number>;
@@ -34,7 +39,8 @@ export interface ExportSource {
  * Файлы экспорта для режима.
  *
  * `flow: "grouping"` — обычная Группировка: один файл `<имя>.xlsx` со
- * столбцами `id`, `Название`, `Категория`, `Группа`.
+ * столбцами `id`, `Название`, `Категория`, `Группа` (для Krusty — только
+ * `id` и `Группа`).
  *
  * `flow: "categories"` — режим Категории или Группировка, собранная из
  * файла категорий: `-categories.xlsx` (товары с изменённой категорией) и
@@ -55,6 +61,19 @@ export function buildExportFiles(
       source.productToGroup ?? new Map(),
     );
     if (rows.length === 0) return [];
+    if (source.forKrusty) {
+      return [
+        {
+          fileName: `${baseName}.xlsx`,
+          sheet: "Группы",
+          columns: [
+            { header: "id", width: 16 },
+            { header: "Группа", width: 64 },
+          ],
+          rows: rows.map((row) => [row.id, row.groupTitle]),
+        },
+      ];
+    }
     return [
       {
         fileName: `${baseName}.xlsx`,

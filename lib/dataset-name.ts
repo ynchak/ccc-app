@@ -18,19 +18,22 @@ function sanitizeSeller(value: string): string {
 
 /**
  * Название импортированного файла: продавец, количество товаров и дата.
- *
- * Если в файле несколько разных seller_title (или поле пустое), вместо
- * продавца используется `all`.
+ * Если пришёл номер заявки из Gomer, он стоит вместо продавца. Если в файле
+ * несколько разных seller_title (или поле пустое), вместо продавца — `all`.
  */
 export function datasetNameFromProducts(
   products: Pick<ParsedProduct, "sellerTitle">[],
   importedAt: number,
+  taskId?: string,
 ): string {
+  const task = taskId ? sanitizeSeller(taskId) : "";
+  const suffix = `${products.length}_${formatDatasetDate(importedAt)}`;
+  if (task) return `${task}_${suffix}`;
   const sellers = new Set(
     products
       .map((product) => product.sellerTitle.trim())
       .filter((seller) => seller.length > 0),
   );
   const seller = sellers.size === 1 ? sanitizeSeller([...sellers][0]) : "all";
-  return `${seller || "all"}_${products.length}_${formatDatasetDate(importedAt)}`;
+  return `${seller || "all"}_${suffix}`;
 }

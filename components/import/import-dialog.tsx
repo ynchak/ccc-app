@@ -24,11 +24,7 @@ import { notify } from "@/lib/store/toast-store";
 import { ensureSession } from "@/lib/api-client";
 import { cleanupNotice } from "@/lib/cleanup/notice";
 import { groupsLabel, productsLabel } from "@/lib/plural";
-import {
-  ImportSourceSwitch,
-  RozetkaIdsForm,
-  type ImportSource,
-} from "@/components/import/rozetka-ids-form";
+import { RozetkaIdsForm } from "@/components/import/rozetka-ids-form";
 import type { ExtensionImport } from "@/lib/extension-bridge";
 
 type Stage =
@@ -84,7 +80,10 @@ export function ImportDialog({
   onCloseComplete,
   prefill,
 }: {
-  /** ID, присланные расширением: окно открывается на вкладке «ID товарів». */
+  /**
+   * ID, присланные расширением со страницы Gomer: вместо выбора файла
+   * товары берутся с сайта по этим ID. Вручную ID не вводятся.
+   */
   prefill?: ExtensionImport;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -106,9 +105,6 @@ export function ImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [suggestColors, setSuggestColors] = useState(false);
-  // Пока пользователь не переключил сам, источник берётся из присланного.
-  const [sourceChoice, setSource] = useState<ImportSource | null>(null);
-  const source: ImportSource = sourceChoice ?? (prefill ? "ids" : "file");
   /** Названия готовы, идёт проверка групп (Jev). */
   const [checkingGroups, setCheckingGroups] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewSummary | null>(null);
@@ -128,7 +124,6 @@ export function ImportDialog({
     setPreview(null);
     setIsDragging(false);
     setSuggestColors(false);
-    setSource(null);
   };
 
   const resolvePreview = (proceed: boolean) => {
@@ -281,11 +276,13 @@ export function ImportDialog({
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Завантаження CSV</DialogTitle>
+          <DialogTitle>
+            {prefill ? "Завантаження з Gomer" : "Завантаження CSV"}
+          </DialogTitle>
           <DialogDescription>
-            {source === "file"
-              ? "Виберіть CSV-файл з товарами."
-              : "Вставте ID товарів, скопійовані в розширенні."}
+            {prefill
+              ? "Товари буде отримано з Rozetka за ID, переданими з Gomer."
+              : "Виберіть CSV-файл з товарами."}
           </DialogDescription>
         </DialogHeader>
 
@@ -338,8 +335,6 @@ export function ImportDialog({
           </div>
         ) : stage === "idle" || stage === "error" ? (
           <>
-            <ImportSourceSwitch value={source} onChange={setSource} />
-
             <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-well p-3.5 text-sm transition-colors hover:bg-foreground/[0.06]">
               <Checkbox
                 checked={suggestColors}
@@ -354,7 +349,7 @@ export function ImportDialog({
               </span>
             </label>
 
-            {source === "ids" ? (
+            {prefill ? (
               <RozetkaIdsForm
                 prefill={prefill}
                 onLoaded={(csv) =>

@@ -15,44 +15,6 @@ export const ROZETKA_IDS_PER_REQUEST = 10;
 /** ID товара Rozetka: только цифры. */
 const GOODS_ID = /^\d{1,12}$/;
 
-export interface ParsedGoodsIds {
-  /** ID без повторов, в порядке вставки. */
-  ids: string[];
-  /** Фрагменты, которые не похожи на ID. */
-  invalid: string[];
-  /** Сколько повторов убрано. */
-  duplicates: number;
-}
-
-/**
- * Разбирает список из расширения: ID через запятую. Пробелы, переносы
- * строк и точки с запятой тоже считаются разделителями — на случай
- * вставки вручную или столбца из Excel.
- */
-export function parseGoodsIds(text: string): ParsedGoodsIds {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  const invalid: string[] = [];
-  let duplicates = 0;
-
-  for (const part of text.split(/[\s,;]+/)) {
-    const value = part.trim();
-    if (!value) continue;
-    if (!GOODS_ID.test(value)) {
-      invalid.push(value);
-      continue;
-    }
-    if (seen.has(value)) {
-      duplicates++;
-      continue;
-    }
-    seen.add(value);
-    ids.push(value);
-  }
-
-  return { ids, invalid, duplicates };
-}
-
 export function isGoodsId(value: unknown): value is string {
   return typeof value === "string" && GOODS_ID.test(value);
 }

@@ -677,7 +677,11 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       onStage?.("saving");
 
       const importedAt = Date.now();
-      const datasetName = datasetNameFromProducts(parsed.products, importedAt);
+      const datasetName = datasetNameFromProducts(
+        parsed.products,
+        importedAt,
+        context?.taskId,
+      );
       const draft: Omit<Dataset, "id"> = {
         name: datasetName,
         importedAt,

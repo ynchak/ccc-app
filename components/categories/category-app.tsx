@@ -994,17 +994,10 @@ export function CategoryApp() {
       />
 
       <ImportChooser
-        open={chooserOpen || extensionImport?.mode === null}
-        onOpenChange={(open) => {
-          if (!open && extensionImport) clearExtensionImport();
-          setChooserOpen(open);
-        }}
+        open={chooserOpen}
+        onOpenChange={setChooserOpen}
         onChoose={(mode) => {
           setChooserOpen(false);
-          if (extensionImport) {
-            useExtensionImport.getState().choose(mode);
-            return;
-          }
           // Файл выбирается на этом экране, а режим переключается только
           // после успешной загрузки, как и в обратную сторону.
           if (mode === "categories") setImportOpen(true);
@@ -1012,14 +1005,12 @@ export function CategoryApp() {
         }}
       />
       <ImportDialog
-        open={groupingImportOpen || extensionImport?.mode === "grouping"}
+        open={groupingImportOpen || extensionImport !== null}
         onOpenChange={(open) => {
           if (!open && extensionImport) clearExtensionImport();
           setGroupingImportOpen(open);
         }}
-        prefill={
-          extensionImport?.mode === "grouping" ? extensionImport : undefined
-        }
+        prefill={extensionImport ?? undefined}
         onImported={() => {
           groupingImportRef.current.imported = true;
         }}
@@ -1035,14 +1026,8 @@ export function CategoryApp() {
         }}
       />
       <CategoryImportDialog
-        open={importOpen || extensionImport?.mode === "categories"}
-        onOpenChange={(open) => {
-          if (!open && extensionImport) clearExtensionImport();
-          setImportOpen(open);
-        }}
-        prefill={
-          extensionImport?.mode === "categories" ? extensionImport : undefined
-        }
+        open={importOpen}
+        onOpenChange={setImportOpen}
       />
       <AddCategoryDialog
         open={addCategoryOpen}

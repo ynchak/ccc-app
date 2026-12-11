@@ -6,28 +6,8 @@ import {
   RozetkaFormatError,
   buildGoods,
   goodsToCsv,
-  parseGoodsIds,
   readAttributes,
 } from "@/lib/rozetka/goods";
-
-test("parseGoodsIds: список через кому з розширення", () => {
-  assert.deepEqual(parseGoodsIds("610947845,610947809, 610947794"), {
-    ids: ["610947845", "610947809", "610947794"],
-    invalid: [],
-    duplicates: 0,
-  });
-});
-
-test("parseGoodsIds: переноси рядків, крапка з комою, повтори й сміття", () => {
-  const result = parseGoodsIds("1\n2;3 , 2,,abc, 4x\r\n1\t5 ");
-  assert.deepEqual(result.ids, ["1", "2", "3", "5"]);
-  assert.deepEqual(result.invalid, ["abc", "4x"]);
-  assert.equal(result.duplicates, 2);
-});
-
-test("parseGoodsIds: порожній текст", () => {
-  assert.deepEqual(parseGoodsIds("  ,\n "), { ids: [], invalid: [], duplicates: 0 });
-});
 
 // Скорочені справжні відповіді API сайту (товар 610947494).
 const mainRu = {

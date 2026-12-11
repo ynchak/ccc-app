@@ -862,7 +862,7 @@ export const useAppStore = create<AppState>()(
         const importedAt = Date.now();
         const saved = await saveGroupedDataset(
           {
-            name: datasetNameFromProducts(parsed, importedAt),
+            name: datasetNameFromProducts(parsed, importedAt, context?.taskId),
             importedAt,
             rowCount: parsed.length,
             groupCount: merged.length,

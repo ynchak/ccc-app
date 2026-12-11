@@ -547,7 +547,12 @@ export function AppShell() {
       const files = await buildExportBlobs(
         [...products.values()],
         activeDataset.name,
-        { flow: "grouping", groups: [...groups.values()], productToGroup },
+        {
+          flow: "grouping",
+          forKrusty: true,
+          groups: [...groups.values()],
+          productToGroup,
+        },
       );
       if (files.length === 0) {
         notify("У файлі немає товарів для Krusty", "error");
@@ -673,10 +678,6 @@ export function AppShell() {
 
   const handleChooseImport = (mode: ImportMode) => {
     setChooserOpen(false);
-    if (extensionImport) {
-      useExtensionImport.getState().choose(mode);
-      return;
-    }
     // Файл для категорий выбирается прямо здесь: экран переключается
     // только после загрузки, а не на старый файл под окном импорта.
     if (mode === "grouping") setImportOpen(true);
@@ -887,35 +888,24 @@ export function AppShell() {
       </div>
 
       <ImportChooser
-        open={chooserOpen || extensionImport?.mode === null}
-        onOpenChange={(open) => {
-          if (!open && extensionImport) clearExtensionImport();
-          setChooserOpen(open);
-        }}
+        open={chooserOpen}
+        onOpenChange={setChooserOpen}
         onChoose={handleChooseImport}
       />
 
       <CategoryImportDialog
-        open={categoryImportOpen || extensionImport?.mode === "categories"}
-        onOpenChange={(open) => {
-          if (!open && extensionImport) clearExtensionImport();
-          setCategoryImportOpen(open);
-        }}
+        open={categoryImportOpen}
+        onOpenChange={setCategoryImportOpen}
         onImported={() => openWorkspaceMode("categories")}
-        prefill={
-          extensionImport?.mode === "categories" ? extensionImport : undefined
-        }
       />
 
       <ImportDialog
-        open={importOpen || extensionImport?.mode === "grouping"}
+        open={importOpen || extensionImport !== null}
         onOpenChange={(open) => {
           if (!open && extensionImport) clearExtensionImport();
           setImportOpen(open);
         }}
-        prefill={
-          extensionImport?.mode === "grouping" ? extensionImport : undefined
-        }
+        prefill={extensionImport ?? undefined}
         onShowSuggestions={() => {
           pendingSuggestionsRef.current = true;
         }}
