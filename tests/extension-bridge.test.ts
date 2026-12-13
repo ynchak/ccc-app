@@ -7,6 +7,7 @@ import {
   parseKrustyResult,
   readExtensionMessage,
 } from "@/lib/extension-bridge";
+import { MAX_ROZETKA_IDS } from "@/lib/rozetka/goods";
 
 test("readExtensionMessage: лише наш канал і лише від розширення", () => {
   const message = {
@@ -52,9 +53,12 @@ test("parseExtensionImport: помилки", () => {
   assert.equal(parseExtensionImport({ ids: "1,2" }).ok, false);
   assert.equal(parseExtensionImport({ ids: ["x"] }).ok, false);
   const tooMany = parseExtensionImport({
-    ids: Array.from({ length: 101 }, (_, index) => String(index + 1)),
+    ids: Array.from({ length: MAX_ROZETKA_IDS + 1 }, (_, index) => String(index + 1)),
   });
-  assert.deepEqual(tooMany, { ok: false, error: "Не більше 100 ID за раз, зараз 101" });
+  assert.deepEqual(tooMany, {
+    ok: false,
+    error: `Не більше ${MAX_ROZETKA_IDS} ID за раз, зараз ${MAX_ROZETKA_IDS + 1}`,
+  });
 });
 
 test("відповідь розширення про Krusty", () => {
