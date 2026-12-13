@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import Image from "next/image";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowExpand01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
   GroupLayersIcon,
   ImageNotFound01Icon,
 } from "@hugeicons/core-free-icons";
@@ -42,6 +51,17 @@ import { UNCATEGORIZED } from "@/lib/product";
 /** Сколько товаров показывать в группе до кнопки «Показати всі». */
 const PREVIEW_LIMIT = 5;
 
+/** Стеклянная «таблетка» поверх фото — как в карточке товара. */
+const GLASS =
+  "bg-background/75 text-foreground shadow-e1 ring-1 ring-hairline backdrop-blur-md backdrop-saturate-150";
+
+/** Стрелки фото видны при наведении на фото или фокусе на них. */
+const REVEAL =
+  "transition-opacity duration-200 [@media(hover:hover)]:opacity-0 group-hover/photo:opacity-100 focus-visible:opacity-100";
+
+/** Во сколько раз фото увеличивается прямо в карточке. */
+const PHOTO_ZOOM = 2.5;
+
 /** Подсказка клавиши внутри кнопки. */
 const KBD_CLASS =
   "ml-0.5 rounded-[5px] bg-current/12 px-1 py-px font-sans text-xs leading-none opacity-80";
@@ -72,16 +92,56 @@ function ProductPreview({
   showPrice: boolean;
   featured?: boolean;
 }) {
-  const [variantFailed, setVariantFailed] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [imageIndex, setImageIndex] = useState(0);
+  const [variantFailed, setVariantFailed] = useState<Set<string>>(new Set());
+  const [failed, setFailed] = useState<Set<string>>(new Set());
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  // Увеличение в карточке: точка фото под курсором, в процентах.
+  const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number } | null>(
+    null,
+  );
 
-  const firstImage = product.images[0];
-  const displaySrc = firstImage
-    ? variantFailed
-      ? firstImage
-      : cardImageUrl(firstImage)
-    : "";
+  const images = product.images;
+  const safeIndex = images.length > 0 ? imageIndex % images.length : 0;
+  const currentImage = images[safeIndex];
+  const srcFor = (url: string) =>
+    variantFailed.has(url) ? url : cardImageUrl(url);
+  const displaySrc = currentImage ? srcFor(currentImage) : "";
+  const imageFailed = currentImage ? failed.has(currentImage) : false;
+
+  // Следующее фото грузим заранее, чтобы листание было без задержки.
+  const prefetch = (index: number) => {
+    const url = images[index % images.length];
+    if (!url || failed.has(url)) return;
+    const preload = new window.Image();
+    preload.src = srcFor(url);
+  };
+
+  const showImage = (step: number) => {
+    if (images.length < 2) return;
+    const next = (safeIndex + step + images.length) % images.length;
+    setImageIndex(next);
+    setZoomOrigin(null);
+    prefetch(next + step + images.length);
+  };
+
+  const originFor = (event: ReactMouseEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * 100,
+      y: ((event.clientY - rect.top) / rect.height) * 100,
+    };
+  };
+
+  const handleImageError = () => {
+    if (!currentImage) return;
+    if (displaySrc !== currentImage) {
+      setVariantFailed((current) => new Set(current).add(currentImage));
+      return;
+    }
+    setFailed((current) => new Set(current).add(currentImage));
+  };
+
   const price = product.price ? formatPriceUah(product.price) : "";
 
   return (
@@ -91,17 +151,34 @@ function ProductPreview({
       }`}
     >
       <div
-        className={`relative overflow-hidden rounded-lg bg-white dark:bg-muted ${
+        className={`group/photo relative overflow-hidden rounded-lg bg-white dark:bg-muted ${
           featured ? "aspect-[4/3]" : "aspect-square"
         }`}
+        onMouseEnter={() => {
+          if (images.length > 1) prefetch(safeIndex + 1);
+        }}
+        // Слежение за курсором — на всей области фото, а не только на самом
+        // фото: стрелки лежат поверх, и наведение на них не сбрасывает
+        // увеличение.
+        onMouseMove={(event) => {
+          if (zoomOrigin) setZoomOrigin(originFor(event));
+        }}
+        onMouseLeave={() => setZoomOrigin(null)}
       >
-        {firstImage && !failed ? (
+        {currentImage && !imageFailed ? (
           <button
             type="button"
-            onClick={() => setLightboxOpen(true)}
-            className="absolute inset-0 flex cursor-zoom-in items-center justify-center"
+            onClick={(event) => {
+              // Координаты — сразу: после обработчика currentTarget уже null,
+              // а функция-обновление useState выполняется позже.
+              setZoomOrigin(zoomOrigin ? null : originFor(event));
+            }}
+            className={`absolute inset-0 flex items-center justify-center overflow-hidden ${
+              zoomOrigin ? "cursor-zoom-out" : "cursor-zoom-in"
+            }`}
             aria-label={`Збільшити фото ${product.title}`}
-            title="Натисніть, щоб збільшити"
+            aria-pressed={zoomOrigin !== null}
+            title={zoomOrigin ? "Натисніть, щоб зменшити" : "Натисніть, щоб збільшити"}
           >
             <Image
               src={displaySrc}
@@ -112,27 +189,66 @@ function ProductPreview({
                   ? "(max-width: 640px) 90vw, 480px"
                   : "(max-width: 640px) 45vw, 220px"
               }
-              className="object-contain"
+              className="object-contain transition-transform duration-150 ease-out"
+              style={
+                zoomOrigin
+                  ? {
+                      transform: `scale(${PHOTO_ZOOM})`,
+                      transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                    }
+                  : undefined
+              }
               unoptimized
-              onError={() => {
-                if (displaySrc !== firstImage && !variantFailed) {
-                  setVariantFailed(true);
-                  return;
-                }
-                setFailed(true);
-              }}
+              draggable={false}
+              onError={handleImageError}
             />
           </button>
         ) : (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
+          <div className="flex h-full flex-col items-center justify-center gap-1 text-xs text-muted-foreground">
             <HugeiconsIcon icon={ImageNotFound01Icon} className="size-5" />
+            {images.length > 1 ? "Фото не завантажилося" : null}
           </div>
         )}
 
-        {product.images.length > 1 ? (
-          <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded-full bg-background/75 px-2 py-0.5 text-xs text-muted-foreground shadow-e1 ring-1 ring-hairline backdrop-blur-md">
-            {product.images.length} фото
-          </span>
+        {currentImage && !imageFailed ? (
+          <button
+            type="button"
+            onClick={() => {
+              setZoomOrigin(null);
+              setLightboxOpen(true);
+            }}
+            className={`absolute top-1.5 right-1.5 z-10 flex size-7 items-center justify-center rounded-full ${GLASS} ${REVEAL}`}
+            aria-label={`Відкрити фото ${product.title} на весь екран`}
+            title="На весь екран"
+          >
+            <HugeiconsIcon icon={ArrowExpand01Icon} className="size-3.5" />
+          </button>
+        ) : null}
+
+        {images.length > 1 ? (
+          <>
+            <button
+              type="button"
+              onClick={() => showImage(-1)}
+              className={`absolute top-1/2 left-1.5 z-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full ${GLASS} ${REVEAL}`}
+              aria-label="Попереднє фото"
+            >
+              <HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => showImage(1)}
+              className={`absolute top-1/2 right-1.5 z-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full ${GLASS} ${REVEAL}`}
+              aria-label="Наступне фото"
+            >
+              <HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" />
+            </button>
+            <span
+              className={`pointer-events-none absolute right-1.5 bottom-1.5 z-10 rounded-full px-2 py-0.5 text-xs text-muted-foreground tabular-nums ${GLASS}`}
+            >
+              {safeIndex + 1} / {images.length}
+            </span>
+          </>
         ) : null}
       </div>
 
@@ -176,9 +292,9 @@ function ProductPreview({
 
       {lightboxOpen && product.images.length > 0 ? (
         <ProductImageLightbox
-          images={product.images}
+          images={images}
           title={product.title}
-          initialIndex={0}
+          initialIndex={safeIndex}
           onClose={() => setLightboxOpen(false)}
         />
       ) : null}
