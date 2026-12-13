@@ -7,7 +7,7 @@
 import Papa from "papaparse";
 
 /** Больше ID за одну загрузку не принимаем. */
-export const MAX_ROZETKA_IDS = 100;
+export const MAX_ROZETKA_IDS = 200;
 
 /** Столько ID браузер отправляет серверу за один запрос (для прогресса). */
 export const ROZETKA_IDS_PER_REQUEST = 10;
