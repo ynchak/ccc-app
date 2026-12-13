@@ -47,6 +47,17 @@ test("номер заявки из Gomer стоит вместо продавц�
   );
 });
 
+test("продавец из Gomer стоит вместо all, недопустимые символы заменяются", () => {
+  assert.equal(
+    datasetNameFromProducts(
+      [{ sellerTitle: "KHAN" }, { sellerTitle: "Metryvia" }],
+      timestamp,
+      'ФОП "Шевчук" / Allegro',
+    ),
+    "ФОП _Шевчук_ _ Allegro_2_26.11.2026",
+  );
+});
+
 test("дата дополняется нулями", () => {
   assert.equal(
     formatDatasetDate(new Date(2026, 0, 5).getTime()),

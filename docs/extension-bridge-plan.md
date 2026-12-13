@@ -66,7 +66,7 @@
 |---|---|---|---|
 | `ready` | app | `{ version }` | Страница загрузилась и принимает сообщения. Ответ на новую вкладку и на `ping`. |
 | `ping` | extension | — | Есть ли на вкладке живой сервис. |
-| `import-ids` | extension | `{ ids: string[], taskId?: string, sourceId?: string, mode?: "grouping" \| "categories" }` | Открыть окно загрузки с этими ID. |
+| `import-ids` | extension | `{ ids: string[], taskId?: string, sourceId?: string, seller?: string, mode?: "grouping" \| "categories" }` | Открыть окно загрузки с этими ID. `seller` — имя файла, если нет `taskId`. |
 | `import-ids:accepted` | app | `{ count }` | Окно открыто (загрузку пользователь подтверждает сам). |
 | `send-to-krusty` | app | `{ flow: "Групування товарів", taskId?: string, files: { name, base64 }[] }` | Открыть Krusty и заполнить форму. |
 | `send-to-krusty:received` | extension | — | Расширение приняло запрос (сразу; без него через 3 с Akin пишет, что расширение не отвечает). |
@@ -77,7 +77,7 @@
 - Сервис принимает сообщение, только если `event.source === window`,
   `event.origin === location.origin`, `channel === "akin"` и
   `from === "extension"`; payload проверяется (ID — только цифры, не
-  больше 100).
+  больше `MAX_ROZETKA_IDS`, сейчас 200; `seller` — непустая строка).
 - Ничего не запускается само: `import-ids` только открывает окно
   загрузки со вставленными ID, «Отримати товари» нажимает пользователь.
   Так же форму Krusty расширение только заполняет, а
@@ -137,6 +137,9 @@ https://gomer.rozetka.company[/ukr]/gomer/items/source/<источник>?…&It
 - [x] Akin: номер заявки сохраняется в файле (`Dataset.taskId`) и
   переходит в группировку из категорий; источник записывается всем
   товарам как `gomer_sync_source_id`.
+- [x] Akin: файл называется по номеру заявки, без него — по `seller` из
+  Gomer, без обоих — по `seller_title` товаров (`all`, если продавцов
+  несколько или поле пустое). В окне загрузки — «продавець …».
 - [x] Расширение (`marketbridge`):
   - `src/services/gomer/modules/sendToAkin.js` — кнопка «Akin» на
     странице source рядом с копированием: ID, источник, номер заявки;

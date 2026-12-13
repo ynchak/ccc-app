@@ -146,6 +146,7 @@ export function RozetkaIdsForm({
       <div className="rounded-xl bg-primary/8 px-3.5 py-2.5 text-sm">
         Передано з Gomer: {productsLabel(ids.length)}
         {prefill.taskId ? ` · заявка в Lisa ${prefill.taskId}` : ""}
+        {prefill.seller ? ` · продавець ${prefill.seller}` : ""}
         {prefill.sourceId ? ` · джерело ${prefill.sourceId}` : ""}
       </div>
 

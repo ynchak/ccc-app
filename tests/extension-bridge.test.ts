@@ -33,19 +33,32 @@ test("parseExtensionImport: ID, заявка й джерело зі сторін
     ids: ["646495394", 646495400, "646495394", "abc"],
     taskId: "123456",
     sourceId: 6457,
+    seller: "  Allegro  ",
   });
   assert.deepEqual(result, {
     ok: true,
-    value: { ids: ["646495394", "646495400"], taskId: "123456", sourceId: "6457" },
+    value: {
+      ids: ["646495394", "646495400"],
+      taskId: "123456",
+      sourceId: "6457",
+      seller: "Allegro",
+    },
   });
 });
 
-test("parseExtensionImport: некоректні заявка чи джерело просто не передаються", () => {
-  const result = parseExtensionImport({ ids: ["1"], taskId: "12a", sourceId: -1 });
-  assert.deepEqual(result, {
-    ok: true,
-    value: { ids: ["1"], taskId: undefined, sourceId: undefined },
-  });
+test("parseExtensionImport: некоректні заявка, джерело чи продавець просто не передаються", () => {
+  for (const seller of ["   ", 5, null]) {
+    const result = parseExtensionImport({
+      ids: ["1"],
+      taskId: "12a",
+      sourceId: -1,
+      seller,
+    });
+    assert.deepEqual(result, {
+      ok: true,
+      value: { ids: ["1"], taskId: undefined, sourceId: undefined, seller: undefined },
+    });
+  }
 });
 
 test("parseExtensionImport: помилки", () => {

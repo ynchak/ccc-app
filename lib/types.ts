@@ -138,6 +138,8 @@ export interface Dataset {
 /** Что известно о загрузке помимо самих товаров. */
 export interface ImportContext {
   taskId?: string;
+  /** Продавец со страницы Gomer — для имени файла, если нет заявки. */
+  seller?: string;
 }
 
 /** Кластер товаров на этапе разнесения по категориям. */

@@ -18,15 +18,16 @@ function sanitizeSeller(value: string): string {
 
 /**
  * Название импортированного файла: продавец, количество товаров и дата.
- * Если пришёл номер заявки из Gomer, он стоит вместо продавца. Если в файле
- * несколько разных seller_title (или поле пустое), вместо продавца — `all`.
+ * Если известно, как назвать файл (номер заявки или продавец из Gomer),
+ * это имя стоит вместо продавца из товаров. Иначе, если в файле несколько
+ * разных seller_title (или поле пустое), вместо продавца — `all`.
  */
 export function datasetNameFromProducts(
   products: Pick<ParsedProduct, "sellerTitle">[],
   importedAt: number,
-  taskId?: string,
+  name?: string,
 ): string {
-  const task = taskId ? sanitizeSeller(taskId) : "";
+  const task = name ? sanitizeSeller(name) : "";
   const suffix = `${products.length}_${formatDatasetDate(importedAt)}`;
   if (task) return `${task}_${suffix}`;
   const sellers = new Set(

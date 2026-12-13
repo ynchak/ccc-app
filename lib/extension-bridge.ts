@@ -25,6 +25,8 @@ export interface ExtensionImport {
   taskId?: string;
   /** Источник Gomer (`gomer_sync_source_id`). */
   sourceId?: string;
+  /** Продавец со страницы Gomer: имя файла, если нет номера заявки. */
+  seller?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,6 +59,12 @@ function optionalNumber(value: unknown): string | undefined {
   return DIGITS.test(trimmed) ? trimmed : undefined;
 }
 
+function optionalText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 /**
  * Проверяет payload `import-ids`. Возвращает текст ошибки для ответа
  * расширению, если данные не подходят.
@@ -87,6 +95,7 @@ export function parseExtensionImport(
       ids,
       taskId: optionalNumber(payload.taskId),
       sourceId: optionalNumber(payload.sourceId),
+      seller: optionalText(payload.seller),
     },
   };
 }

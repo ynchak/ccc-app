@@ -355,6 +355,7 @@ export function ImportDialog({
                 onLoaded={(csv) =>
                   void processContent("rozetka.csv", async () => csv, {
                     taskId: prefill?.taskId,
+                    seller: prefill?.seller,
                   })
                 }
               />

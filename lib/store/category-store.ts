@@ -680,7 +680,7 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       const datasetName = datasetNameFromProducts(
         parsed.products,
         importedAt,
-        context?.taskId,
+        context?.taskId ?? context?.seller,
       );
       const draft: Omit<Dataset, "id"> = {
         name: datasetName,
