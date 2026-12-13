@@ -1,5 +1,4 @@
 import type { Group, Product } from "@/lib/types";
-import { articleBase } from "@/lib/jev/candidates";
 
 const MISSING_VALUES = new Set([
   "",
@@ -34,7 +33,7 @@ function brandFor(products: Product[]): string | null {
 function articleCodeFor(products: Product[]): string | null {
   const codes = new Set(
     products
-      .map((product) => usableCode(articleBase(product.goodsArticle)))
+      .map((product) => usableCode(product.goodsArticle))
       .filter(Boolean),
   );
   if (codes.size !== 1) return null;
@@ -42,7 +41,12 @@ function articleCodeFor(products: Product[]): string | null {
 }
 
 /**
- * Объединяет группы с одинаковым articleBase в одной категории и бренде.
+ * Объединяет группы с одинаковым полным артикулом в одной категории и бренде.
+ *
+ * Только точное совпадение: какая часть артикула означает модель, у каждого
+ * продавца своё, и угадывать это без проверки нельзя (`FIGI_JULIMEX_AGAT` и
+ * `FIGI_JULIMEX_TANGA` — разные модели). Общая база артикула (`articleBase`)
+ * остаётся признаком для кандидатов Jev, а решение по ней принимает Jev.
  *
  * Если бренд отсутствует у обеих групп, разрешаем объединение по
  * категории и коду. Если хотя бы у одной группы есть бренд, а у другой нет,

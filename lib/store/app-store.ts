@@ -136,7 +136,7 @@ export interface CleanupRunResult {
   merged: number;
   /** Сколько групп объединено вторым слоем Jev. */
   modelMerged: number;
-  /** Сколько групп объединено по articleBase. */
+  /** Сколько групп объединено по одинаковому артикулу. */
   codeMerged: number;
   /** Сколько товаров получили предложенный цвет. */
   colorsSuggested: number;
@@ -1560,8 +1560,8 @@ export const useAppStore = create<AppState>()(
         );
         const merged = mergeIdenticalTitles(next, state.products);
 
-        // 4. Группы с одинаковым articleBase в одной категории и бренде
-        // объединяем без Jev.
+        // 4. Группы с одинаковым полным артикулом в одной категории и бренде
+        // объединяем без Jev. Общую базу артикула проверяет Jev.
         const articleMerged = mergeGroupsByArticleCode(next, state.products);
         next = articleMerged.groups;
         const codeMerged = articleMerged.merged;
