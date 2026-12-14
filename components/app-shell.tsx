@@ -30,6 +30,7 @@ import {
   MergeGroupsDialog,
   MoveProductsDialog,
 } from "@/components/groups/group-dialogs";
+import { CrossCategoryGroups } from "@/components/groups/cross-category-groups";
 import { GroupSection } from "@/components/groups/group-section";
 import { MergeSuggestionsDialog } from "@/components/groups/merge-suggestions-dialog";
 import { GroupPagination } from "@/components/groups/group-pagination";
@@ -146,6 +147,13 @@ interface SearchOrigin {
  */
 type ExportTarget = "file" | "krusty";
 
+/** Итог проверки перед экспортом. */
+interface ExportChecks {
+  issues: string[];
+  /** Группы с одинаковым названием в разных категориях, по названию. */
+  crossCategory: Group[][];
+}
+
 export function AppShell() {
   const init = useAppStore((s) => s.init);
   const datasets = useAppStore((s) => s.datasets);
@@ -217,7 +225,9 @@ export function AppShell() {
   const [moveProductIds, setMoveProductIds] = useState<number[] | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Group | null>(null);
-  const [exportWarnings, setExportWarnings] = useState<string[] | null>(null);
+  const [exportWarnings, setExportWarnings] = useState<ExportChecks | null>(
+    null,
+  );
   /** Куда идёт файл после проверки: скачать или передать в Krusty. */
   const [exportTarget, setExportTarget] = useState<ExportTarget>("file");
   const [isSendingToKrusty, setIsSendingToKrusty] = useState(false);
@@ -495,22 +505,22 @@ export function AppShell() {
       issues.push(`Груп із порожньою назвою: ${emptyTitleGroups.length}.`);
     }
 
-    const titlesByCategory = new Map<string, Set<string>>();
+    const groupsByTitle = new Map<string, Group[]>();
     for (const group of groups.values()) {
-      const categories = titlesByCategory.get(group.titleKey) ?? new Set();
-      categories.add(group.categoryId);
-      titlesByCategory.set(group.titleKey, categories);
+      const list = groupsByTitle.get(group.titleKey) ?? [];
+      list.push(group);
+      groupsByTitle.set(group.titleKey, list);
     }
-    const duplicateAcrossCategories = [...titlesByCategory.values()].filter(
-      (categories) => categories.size > 1,
-    ).length;
-    if (duplicateAcrossCategories > 0) {
+    const crossCategory = [...groupsByTitle.values()].filter(
+      (list) => new Set(list.map((group) => group.categoryId)).size > 1,
+    );
+    if (crossCategory.length > 0) {
       issues.push(
-        `Назв, які трапляються в різних категоріях: ${duplicateAcrossCategories}.`,
+        `Однакова назва групи в різних категоріях: ${crossCategory.length}. Можливо, частину товарів віднесено не до тієї категорії.`,
       );
     }
 
-    return issues;
+    return { issues, crossCategory };
   }, [products, productToGroup, groups]);
 
   const runExport = async () => {
@@ -590,7 +600,7 @@ export function AppShell() {
       return;
     }
     setExportTarget(target);
-    if (exportIssues.length > 0) {
+    if (exportIssues.issues.length > 0) {
       setExportWarnings(exportIssues);
       return;
     }
@@ -981,7 +991,13 @@ export function AppShell() {
           if (!open) setExportWarnings(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent
+          className={
+            exportWarnings?.crossCategory.length
+              ? "data-[size=default]:sm:max-w-2xl"
+              : undefined
+          }
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Перевірка перед експортом</AlertDialogTitle>
             <AlertDialogDescription>
@@ -989,10 +1005,23 @@ export function AppShell() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-            {exportWarnings?.map((warning) => (
+            {exportWarnings?.issues.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
           </ul>
+          {exportWarnings && exportWarnings.crossCategory.length > 0 ? (
+            <CrossCategoryGroups
+              sets={exportWarnings.crossCategory}
+              products={products}
+              onShow={(title) => {
+                setExportWarnings(null);
+                const state = useAppStore.getState();
+                if (state.categoryFilter !== null) state.setCategoryFilter(null);
+                if (state.quickFilter !== "all") state.setQuickFilter("all");
+                handleSearchChange(title);
+              }}
+            />
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Скасувати</AlertDialogCancel>
             <AlertDialogAction
