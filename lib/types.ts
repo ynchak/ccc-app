@@ -159,10 +159,10 @@ export interface CategoryCluster {
   targetCategoryTitle: string | null;
   /** Кластер изменён вручную. */
   manual?: boolean;
-  /** Состав группы менялся: объединение, разделение или отделение товаров. */
-  regrouped?: boolean;
   /** Пользователь просмотрел группу и отметил, что с ней всё в порядке. */
   reviewed?: boolean;
+  /** Id групп, про которые решено: это другие товары, не объединять. */
+  notSameAs?: number[];
 }
 
 /** Кластер до записи в БД. */

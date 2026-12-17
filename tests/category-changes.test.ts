@@ -17,7 +17,8 @@ test("категории: метка изменений группы — что 
     assert.deepEqual(clusterChanges(cluster, store().products), []);
   }
 
-  const [first, second] = all();
+  // Вторая и третья группы — одной категории: иначе их не объединить.
+  const [, first, second] = all();
 
   // Цвет: раньше не считался изменением, хотя попадает в экспорт.
   const updated = await store().recolorProducts([
@@ -27,15 +28,12 @@ test("категории: метка изменений группы — что 
   const recolored = store().clusters.get(first.id)!;
   assert.deepEqual(clusterChanges(recolored, store().products), ["color"]);
 
-  // Объединение меняет состав.
+  // Объединение меняет только состав: изменением не считается.
   assert.ok(await store().mergeClusters(first.id, second.id));
   const merged = all().find((cluster) =>
     cluster.productIds.includes(first.productIds[0]),
   )!;
-  assert.deepEqual(clusterChanges(merged, store().products), [
-    "color",
-    "regrouped",
-  ]);
+  assert.deepEqual(clusterChanges(merged, store().products), ["color"]);
 
   // Отмена возвращает исходное состояние — метки исчезают.
   assert.ok(await store().undo());

@@ -35,6 +35,7 @@ import { productsLabel } from "@/lib/plural";
 import {
   clusterCategories,
   isCategoryChanged,
+  sharedCategoryId,
   targetCategoryFor,
   useCategoryStore,
 } from "@/lib/store/category-store";
@@ -47,6 +48,7 @@ function ModelLinkCard({
   currentCount,
   cardSize,
   onMerge,
+  sameCategory,
   disabled = false,
 }: {
   link: ModelLink;
@@ -54,6 +56,8 @@ function ModelLinkCard({
   currentCount: number;
   cardSize: CardWidth;
   onMerge: () => void;
+  /** Группы разных категорий не объединяются. */
+  sameCategory: boolean;
   disabled?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
@@ -80,15 +84,22 @@ function ModelLinkCard({
             {link.categoryTitle} · {productsLabel(link.productCount)} ·{" "}
             {kindLabel}: {link.key}
           </p>
-          <p className="text-xs text-muted-foreground">
-            Після об’єднання: {productsLabel(currentCount + link.productCount)}
-          </p>
+          {sameCategory ? (
+            <p className="text-xs text-muted-foreground">
+              Після об’єднання:{" "}
+              {productsLabel(currentCount + link.productCount)}
+            </p>
+          ) : (
+            <p className="text-xs text-destructive">
+              Різні категорії — спочатку перенесіть групи в одну
+            </p>
+          )}
         </div>
         <Button
           variant="outline"
           size="sm"
           onClick={onMerge}
-          disabled={disabled}
+          disabled={disabled || !sameCategory}
           title={disabled ? "Спочатку збережіть або скасуйте зміни" : undefined}
         >
           Об’єднати
@@ -165,6 +176,7 @@ export function CategoryGroupDialog({
     () => (cluster ? clusterCategories(cluster, products) : []),
     [cluster, products],
   );
+  const clusters = useCategoryStore((state) => state.clusters);
   const editProducts = useCategoryStore((state) => state.editProducts);
   const editor = useProductsEditor(members, (edits) =>
     cluster ? editProducts([cluster.id], edits) : Promise.resolve(0),
@@ -317,6 +329,12 @@ export function CategoryGroupDialog({
                       currentCount={members.length}
                       cardSize={cardSize}
                       onMerge={() => onMerge(link.clusterId)}
+                      sameCategory={
+                        sharedCategoryId(
+                          [cluster, clusters.get(link.clusterId) ?? cluster],
+                          products,
+                        ) !== null
+                      }
                       disabled={isDirty}
                     />
                   ))}

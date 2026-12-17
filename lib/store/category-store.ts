@@ -106,6 +106,21 @@ export function effectiveCategoryId(
   return categories[0]?.id ?? "";
 }
 
+/**
+ * Общая категория групп или null, если они в разных. Объединять можно
+ * только группы одной категории: смешанной сначала выбирают категорию.
+ */
+export function sharedCategoryId(
+  clusters: readonly CategoryCluster[],
+  products: Map<number, Product>,
+): string | null {
+  const ids = new Set(
+    clusters.map((cluster) => effectiveCategoryId(cluster, products)),
+  );
+  if (ids.size !== 1 || ids.has(ATTENTION_SECTION_ID)) return null;
+  return [...ids][0];
+}
+
 /** Категория товаров кластера и сколько товаров в ней. */
 export interface ClusterCategoryCount {
   id: string;
@@ -113,22 +128,24 @@ export interface ClusterCategoryCount {
   count: number;
 }
 
-/** Что именно изменилось в кластере относительно исходного файла. */
-export type ClusterChangeKind = "category" | "title" | "color" | "regrouped";
+/**
+ * Что именно изменилось в кластере относительно исходного файла. Состав
+ * группы сюда не входит: сами товары от объединения не меняются и в
+ * экспорт изменений не попадают.
+ */
+export type ClusterChangeKind = "category" | "title" | "color";
 
 /** Порядок и подписи видов изменений для карточки. */
 export const CLUSTER_CHANGE_LABELS: Record<ClusterChangeKind, string> = {
   category: "категорія",
   title: "назва",
   color: "колір",
-  regrouped: "склад",
 };
 
 const CHANGE_ORDER: ClusterChangeKind[] = [
   "category",
   "title",
   "color",
-  "regrouped",
 ];
 
 /** Производные данные кластера, которые нужны экрану и счётчикам. */
@@ -166,7 +183,6 @@ function clusterStats(
   const counts = new Map<string, ClusterCategoryCount>();
   let changedProducts = 0;
   const kinds = new Set<ClusterChangeKind>();
-  if (cluster.regrouped) kinds.add("regrouped");
   for (const productId of cluster.productIds) {
     const product = products.get(productId);
     if (!product) continue;
@@ -280,7 +296,7 @@ export function clusterChanges(
   return clusterStats(cluster, products).changes;
 }
 
-/** Отличается ли кластер от исходного: товары или состав группы. */
+/** Изменились ли товары кластера: категория, название или цвет. */
 export function isClusterChanged(
   cluster: CategoryCluster,
   products: Map<number, Product>,
@@ -471,6 +487,13 @@ interface CategoryState {
   splitClusterByCategory: (clusterId: number) => Promise<boolean>;
   detachProducts: (clusterId: number, productIds: number[]) => Promise<boolean>;
   mergeClusters: (firstId: number, secondId: number) => Promise<boolean>;
+  /**
+   * Объединяет каждый набор групп в одну — всё одной записью в истории
+   * отмены. Наборы, где группы в разных категориях, пропускаются. Возвращает, сколько групп получилось.
+   */
+  mergeClusterSets: (sets: number[][]) => Promise<number>;
+  /** Запоминает, что это разные товары: объединить их больше не предлагаем. */
+  markNotSame: (clusterIds: number[]) => Promise<boolean>;
   undo: () => Promise<boolean>;
 
   transitionToGrouping: () => Promise<number | null>;
@@ -1005,7 +1028,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         targetCategoryId: null,
         targetCategoryTitle: null,
         manual: true,
-        regrouped: true,
       });
       order++;
       number++;
@@ -1066,7 +1088,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       title: clusterTitle(remaining, state.products),
       productIds: sortProductIds(remaining, state.products),
       manual: true,
-      regrouped: true,
       // Состав другой — прежняя отметка «перевірено» к нему не относится.
       reviewed: undefined,
     };
@@ -1083,7 +1104,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
         targetCategoryId: null,
         targetCategoryTitle: null,
         manual: true,
-        regrouped: true,
       });
       order++;
       number++;
@@ -1122,62 +1142,88 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
   },
 
   async mergeClusters(firstId, secondId) {
+    return (await get().mergeClusterSets([[firstId, secondId]])) > 0;
+  },
+
+  async mergeClusterSets(sets) {
     // Категории зафиксированы, пока есть собранная из них группировка.
-    if (get().linkedGroupingId !== null) return false;
-    if (firstId === secondId) return false;
+    if (get().linkedGroupingId !== null) return 0;
     const state = get();
     const before = state.clusters;
-    const first = state.clusters.get(firstId);
-    const second = state.clusters.get(secondId);
-    if (!first || !second) return false;
+    const next = new Map(before);
+    const updated: CategoryCluster[] = [];
+    const removedIds: number[] = [];
+    const used = new Set<number>();
 
-    const targetCategoryId =
-      first.targetCategoryId &&
-      first.targetCategoryId === second.targetCategoryId
-        ? first.targetCategoryId
-        : null;
-    const targetCategoryTitle =
-      targetCategoryId !== null &&
-      first.targetCategoryTitle === second.targetCategoryTitle
-        ? first.targetCategoryTitle
-        : null;
-    const productIds = sortProductIds(
-      [...first.productIds, ...second.productIds],
-      state.products,
-    );
-    const [target, source] =
-      first.number <= second.number ? [first, second] : [second, first];
-    const updated: CategoryCluster = {
-      ...target,
-      title: clusterTitle(productIds, state.products),
-      productIds,
-      targetCategoryId,
-      targetCategoryTitle,
-      manual: true,
-      regrouped: true,
-      // Состав другой — прежняя отметка «перевірено» к нему не относится.
-      reviewed: undefined,
-    };
+    for (const ids of sets) {
+      const members = [...new Set(ids)]
+        .filter((id) => !used.has(id))
+        .flatMap((id) => before.get(id) ?? [])
+        .sort((a, b) => a.number - b.number);
+      if (members.length < 2) continue;
+      if (sharedCategoryId(members, state.products) === null) continue;
+      for (const member of members) used.add(member.id);
 
-    await putCategoryClusters([updated]);
-    await deleteCategoryClusters([source.id]);
+      // Категория у всех одна, но части групп её могли выбрать вручную.
+      const chosen = members.find((member) => member.targetCategoryId);
+      const productIds = sortProductIds(
+        members.flatMap((member) => member.productIds),
+        state.products,
+      );
+      const notSame = new Set(members.flatMap((member) => member.notSameAs ?? []));
+      const [target, ...sources] = members;
+      const merged: CategoryCluster = {
+        ...target,
+        title: clusterTitle(productIds, state.products),
+        productIds,
+        targetCategoryId: chosen?.targetCategoryId ?? null,
+        targetCategoryTitle: chosen?.targetCategoryTitle ?? null,
+        manual: true,
+        // Состав другой — прежняя отметка «перевірено» к нему не относится.
+        reviewed: undefined,
+        notSameAs: notSame.size > 0 ? [...notSame] : undefined,
+      };
+      updated.push(merged);
+      next.set(merged.id, merged);
+      for (const source of sources) {
+        removedIds.push(source.id);
+        next.delete(source.id);
+      }
+    }
+    if (updated.length === 0) return 0;
 
-    const next = new Map(state.clusters);
-    next.set(target.id, updated);
-    next.delete(source.id);
-
+    const { datasetId } = updated[0];
+    await putCategoryClusters(updated);
+    await deleteCategoryClusters(removedIds);
     set({
       clusters: next,
-      datasets: withClusterCount(
-        state.datasets,
-        target.datasetId,
-        next.size,
-      ),
+      datasets: withClusterCount(state.datasets, datasetId, next.size),
       selectedClusterIds: new Set(),
       lastSavedAt: Date.now(),
     });
-    await updateDatasetClusterCount(target.datasetId, next.size);
+    await updateDatasetClusterCount(datasetId, next.size);
     recordUndo(before, "Групи об’єднано");
+    return updated.length;
+  },
+
+  async markNotSame(clusterIds) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return false;
+    const state = get();
+    const before = state.clusters;
+    const ids = [...new Set(clusterIds)].filter((id) => before.has(id));
+    if (ids.length < 2) return false;
+    const updated = ids.map((id) => {
+      const cluster = before.get(id)!;
+      const others = new Set([...(cluster.notSameAs ?? []), ...ids]);
+      others.delete(id);
+      return { ...cluster, notSameAs: [...others] };
+    });
+    await putCategoryClusters(updated);
+    const next = new Map(before);
+    for (const cluster of updated) next.set(cluster.id, cluster);
+    set({ clusters: next, lastSavedAt: Date.now() });
+    recordUndo(before, "Групи позначено різними");
     return true;
   },
 

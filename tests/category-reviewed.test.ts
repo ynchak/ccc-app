@@ -49,7 +49,7 @@ test("перевірено: быстрые отметки подряд не те
 
 test("перевірено: изменение состава снимает отметку, отмена возвращает", async () => {
   const { store } = await setup("r3.csv");
-  const [a, b] = [...store().clusters.keys()];
+  const [, a, b] = [...store().clusters.keys()];
   await store().setClustersReviewed([a, b], true);
   assert.ok(await store().mergeClusters(a, b));
   const merged = store().clusters.get(a) ?? store().clusters.get(b);

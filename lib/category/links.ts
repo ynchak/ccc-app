@@ -82,6 +82,15 @@ function usable(value: string | null | undefined): string {
  * Это только подсказки: жёстко по ним не объединяем.
  */
 export function modelKeys(product: Product): string[] {
+  let keys = keysCache.get(product);
+  if (!keys) keysCache.set(product, (keys = computeModelKeys(product)));
+  return keys;
+}
+
+/** Товар при правке заменяется новым объектом, поэтому кэш не устаревает. */
+const keysCache = new WeakMap<Product, string[]>();
+
+function computeModelKeys(product: Product): string[] {
   const keys = new Set<string>();
   const article = usable(articleBase(product.goodsArticle));
   if (article.length >= 4) keys.add(`article:${article}`);
@@ -108,15 +117,21 @@ export function modelKeys(product: Product): string[] {
   return [...keys];
 }
 
-/** Собирает мягкие связи между кластерами. */
-export function buildModelLinks(
+/** Пользователь решил, что это разные товары. */
+function isNotSame(a: CategoryCluster, b: CategoryCluster): boolean {
+  return Boolean(a.notSameAs?.includes(b.id) || b.notSameAs?.includes(a.id));
+}
+
+/**
+ * Кластеры по ключам модели. Ключ, который есть у одного кластера, ничего
+ * не связывает, а у слишком многих — это бренд или серия, а не модель.
+ */
+function clustersByModelKey(
   clusters: Iterable<CategoryCluster>,
   products: Map<number, Product>,
-): Map<number, ModelLink[]> {
-  const clusterList = [...clusters];
+): Map<string, CategoryCluster[]> {
   const clustersByKey = new Map<string, CategoryCluster[]>();
-
-  for (const cluster of clusterList) {
+  for (const cluster of clusters) {
     const keys = new Set<string>();
     for (const productId of cluster.productIds) {
       const product = products.get(productId);
@@ -129,6 +144,109 @@ export function buildModelLinks(
       else clustersByKey.set(key, [cluster]);
     }
   }
+  for (const [key, list] of clustersByKey) {
+    if (list.length < 2 || list.length > 10) clustersByKey.delete(key);
+  }
+  return clustersByKey;
+}
+
+function keyKind(key: string): ModelLinkKind {
+  return key.slice(0, key.indexOf(":")) as ModelLinkKind;
+}
+
+function keyValue(key: string): string {
+  return key.slice(key.indexOf(":") + 1);
+}
+
+/** Насколько можно верить набору: общий артикул/модель или код в названии. */
+export type MergeSetKind = "article" | "title";
+
+/** Группы, которые, возможно, стоит объединить. */
+export interface MergeSet {
+  kind: MergeSetKind;
+  /** Общие артикулы или коды, по которым набор собран. */
+  keys: string[];
+  /** Id групп по порядку номеров; не меньше двух. */
+  clusterIds: number[];
+}
+
+function collectSets(
+  kind: MergeSetKind,
+  byKey: [string, CategoryCluster[]][],
+): MergeSet[] {
+  const parent = new Map<number, number>();
+  const root = (id: number): number => {
+    let current = id;
+    while (parent.has(current)) current = parent.get(current)!;
+    return current;
+  };
+  const numbers = new Map<number, number>();
+  const keysOf = new Map<number, Set<string>>();
+  for (const [key, list] of byKey) {
+    for (const [index, a] of list.entries()) {
+      for (const b of list.slice(index + 1)) {
+        if (isNotSame(a, b)) continue;
+        for (const cluster of [a, b]) {
+          numbers.set(cluster.id, cluster.number);
+          const keys = keysOf.get(cluster.id) ?? new Set();
+          keysOf.set(cluster.id, keys.add(keyValue(key)));
+        }
+        const [rootA, rootB] = [root(a.id), root(b.id)];
+        if (rootA !== rootB) parent.set(rootB, rootA);
+      }
+    }
+  }
+
+  const sets = new Map<number, number[]>();
+  const ordered = [...numbers.keys()].sort(
+    (a, b) => numbers.get(a)! - numbers.get(b)!,
+  );
+  for (const id of ordered) {
+    const key = root(id);
+    sets.set(key, [...(sets.get(key) ?? []), id]);
+  }
+  return [...sets.values()].map((clusterIds) => ({
+    kind,
+    keys: [...new Set(clusterIds.flatMap((id) => [...keysOf.get(id)!]))],
+    clusterIds,
+  }));
+}
+
+/**
+ * Наборы групп, похожих на одну модель. Сначала по общему артикулу или
+ * модели, затем по коду в названии — кроме наборов, которые целиком уже
+ * есть среди первых. Это подсказки: решает пользователь.
+ */
+export function buildMergeSets(
+  clusters: Iterable<CategoryCluster>,
+  products: Map<number, Product>,
+): MergeSet[] {
+  const entries = [...clustersByModelKey(clusters, products)];
+  const isTitle = ([key]: [string, unknown]) => keyKind(key) === "title";
+  const article = collectSets(
+    "article",
+    entries.filter((entry) => !isTitle(entry)),
+  );
+  const setOf = new Map<number, number>();
+  article.forEach((set, index) => {
+    for (const id of set.clusterIds) setOf.set(id, index);
+  });
+  const title = collectSets("title", entries.filter(isTitle)).filter((set) => {
+    const index = setOf.get(set.clusterIds[0]);
+    return (
+      index === undefined ||
+      set.clusterIds.some((id) => setOf.get(id) !== index)
+    );
+  });
+  return [...article, ...title];
+}
+
+/** Собирает мягкие связи между кластерами. */
+export function buildModelLinks(
+  clusters: Iterable<CategoryCluster>,
+  products: Map<number, Product>,
+): Map<number, ModelLink[]> {
+  const clustersByKey = clustersByModelKey(clusters, products);
 
   const categoryLabels = new Map<number, string>();
   const categoryLabel = (cluster: CategoryCluster) => {
@@ -142,11 +260,10 @@ export function buildModelLinks(
 
   const links = new Map<number, ModelLink[]>();
   for (const [key, keyClusters] of clustersByKey) {
-    if (keyClusters.length < 2 || keyClusters.length > 10) continue;
     for (const cluster of keyClusters) {
-      const kind = key.slice(0, key.indexOf(":")) as ModelLinkKind;
+      const kind = keyKind(key);
       for (const other of keyClusters) {
-        if (other.id === cluster.id) continue;
+        if (other.id === cluster.id || isNotSame(cluster, other)) continue;
         const otherFirst =
           other.productIds
             .map((productId) => products.get(productId))
@@ -160,7 +277,7 @@ export function buildModelLinks(
           clusterId: other.id,
           number: other.number,
           kind,
-          key: key.slice(key.indexOf(":") + 1),
+          key: keyValue(key),
           title: other.title,
           categoryTitle: categoryLabel(other),
           productCount: other.productIds.length,

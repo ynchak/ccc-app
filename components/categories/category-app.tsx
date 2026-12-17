@@ -6,6 +6,7 @@ import {
   ArrowLeft01Icon,
   CheckmarkCircle01Icon,
   FileImportIcon,
+  GitMergeIcon,
   PaintBoardIcon,
   Search01Icon,
 } from "@hugeicons/core-free-icons";
@@ -22,6 +23,7 @@ import {
 } from "@/components/categories/category-header-controls";
 import { CategorySectionBlock } from "@/components/categories/category-section";
 import { CategoryImportDialog } from "@/components/categories/category-import-dialog";
+import { MergeSetsDialog } from "@/components/categories/merge-sets-dialog";
 import { CategoryPicker } from "@/components/categories/category-picker";
 import { FlowSteps } from "@/components/flow-steps";
 import {
@@ -52,19 +54,21 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { colorOptions, matchesClusterFilter } from "@/lib/category/color-filter";
-import { buildModelLinks } from "@/lib/category/links";
+import { buildMergeSets, buildModelLinks } from "@/lib/category/links";
 import { exportUnifiedXlsx } from "@/lib/export/unified-xlsx";
 import { paginate, type PageSize } from "@/lib/pagination";
 import {
   categoriesLabel,
   groupsLabel,
   productsLabel,
+  setsLabel,
 } from "@/lib/plural";
 import {
   ATTENTION_SECTION_ID,
   clusterCategories,
   isClusterChanged,
   isClusterPending,
+  sharedCategoryId,
   useCategoryCounters,
   useCategoryOptions,
   useCategoryPickerOptions,
@@ -175,6 +179,9 @@ export function CategoryApp() {
   );
   const detachProducts = useCategoryStore((state) => state.detachProducts);
   const mergeClusters = useCategoryStore((state) => state.mergeClusters);
+  const mergeClusterSets = useCategoryStore(
+    (state) => state.mergeClusterSets,
+  );
   const undo = useCategoryStore((state) => state.undo);
   const canUndo = useCategoryStore((state) => state.undoStack.length > 0);
   const transitionToGrouping = useCategoryStore(
@@ -208,6 +215,12 @@ export function CategoryApp() {
     () => buildModelLinks(clusters.values(), products),
     [clusters, products],
   );
+
+  const mergeSets = useMemo(
+    () => (locked ? [] : buildMergeSets(clusters.values(), products)),
+    [locked, clusters, products],
+  );
+  const [mergeSetsOpen, setMergeSetsOpen] = useState(false);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
@@ -686,6 +699,20 @@ export function CategoryApp() {
     );
   };
 
+  const handleBulkMerge = async () => {
+    if (sharedCategoryId(selectedClusters, products) === null) {
+      notify(
+        "Групи в різних категоріях — спочатку перенесіть їх в одну",
+        "error",
+      );
+      return;
+    }
+    const size = selectedClusterIds.size;
+    const count = await mergeClusterSets([[...selectedClusterIds]]);
+    if (count > 0) notify(`${groupsLabel(size)} об’єднано в одну`, "success");
+    else notify("Не вдалося об’єднати групи", "error");
+  };
+
   const handleSplit = async (clusterId: number) => {
     const ok = await splitClusterByCategory(clusterId);
     if (!ok) {
@@ -837,6 +864,27 @@ export function CategoryApp() {
                 onUnlock={() => void handleUnlock()}
                 isBusy={isTransitioning || isLoading}
               />
+            ) : null}
+            {activeDataset && mergeSets.length > 0 ? (
+              <div className="mb-2 flex flex-wrap items-center gap-3 rounded-2xl bg-card py-2 pr-2 pl-4 shadow-e1 ring-1 ring-hairline">
+                <p className="min-w-0 flex-1 text-sm">
+                  <span className="font-medium">
+                    Можливо, одна модель: {setsLabel(mergeSets.length)} груп
+                  </span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · спільний артикул або код у назві
+                  </span>
+                </p>
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  onClick={() => setMergeSetsOpen(true)}
+                >
+                  <HugeiconsIcon icon={GitMergeIcon} data-icon="inline-start" />
+                  Переглянути й об’єднати
+                </Button>
+              </div>
             ) : null}
             {!activeDataset ? (
               <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
@@ -1026,7 +1074,7 @@ export function CategoryApp() {
               onChange={setBulkTargetId}
               placeholder="— Перенести в категорію —"
               ariaLabel="Категорія для перенесення"
-              className="min-w-56 flex-1"
+              className="min-w-44 flex-1 basis-44"
             />
             <Button
               onClick={() => void handleBulkMove()}
@@ -1034,6 +1082,16 @@ export function CategoryApp() {
             >
               Перенести
             </Button>
+            {selectedClusterIds.size > 1 ? (
+              <Button
+                variant="outline"
+                onClick={() => void handleBulkMerge()}
+                title="Зробити з вибраних груп одну"
+              >
+                <HugeiconsIcon icon={GitMergeIcon} data-icon="inline-start" />
+                Об’єднати
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               onClick={() => void handleBulkReviewed()}
@@ -1077,6 +1135,12 @@ export function CategoryApp() {
         </div>
       ) : null}
 
+      <MergeSetsDialog
+        open={mergeSetsOpen}
+        onOpenChange={setMergeSetsOpen}
+        sets={mergeSets}
+        categories={pickerCategories}
+      />
       <BulkColorDialog
         open={bulkColorOpen}
         onOpenChange={setBulkColorOpen}

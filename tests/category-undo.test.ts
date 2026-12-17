@@ -34,14 +34,17 @@ test("категории: цепочка операций полностью о�
   assert.ok(datasetId !== null);
   const initial = snapshot(store().clusters, store().products);
 
-  const [a, b] = [...store().clusters.values()];
+  const [, a, b] = [...store().clusters.values()];
   const big = [...store().clusters.values()].find(
     (cluster) => cluster.productIds.length >= 2 && cluster.id !== a.id && cluster.id !== b.id,
   );
   assert.ok(a && b && big);
 
   // 1. Целевая категория.
-  assert.ok(await store().setClusterTarget(a.id, "777", "Інша"));
+  assert.equal(
+    await store().moveClustersToCategory([a.id, b.id], "777", "Інша"),
+    2,
+  );
   // 2. Объединение — один кластер удаляется.
   assert.ok(await store().mergeClusters(a.id, b.id));
   // 3. Отделение товара — создаётся новый кластер.

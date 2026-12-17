@@ -16,6 +16,10 @@ export function productsLabel(count: number): string {
   return `${count} ${pluralUk(count, "товар", "товари", "товарів")}`;
 }
 
+export function setsLabel(count: number): string {
+  return `${count} ${pluralUk(count, "набір", "набори", "наборів")}`;
+}
+
 export function groupsLabel(count: number): string {
   return `${count} ${pluralUk(count, "група", "групи", "груп")}`;
 }

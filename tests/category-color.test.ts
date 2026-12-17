@@ -13,10 +13,10 @@ test("категории: цвет меняется по блокам, а не �
   await store.importFile("test-data.csv", SYNTHETIC_CSV);
 
   let state = useCategoryStore.getState();
-  const [first, second] = [...state.clusters.values()];
+  const [, first, second] = [...state.clusters.values()];
   assert.ok(first && second);
 
-  // Сливаем две группы с разными цветами, чтобы получить два блока.
+  // Сливаем две группы одной категории с разными цветами, чтобы получить два блока.
   assert.ok(await state.mergeClusters(first.id, second.id));
   state = useCategoryStore.getState();
   const merged = state.clusters.get(Math.min(first.id, second.id))
