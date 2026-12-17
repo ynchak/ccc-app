@@ -3,6 +3,7 @@
 import { memo, useCallback, useMemo } from "react";
 
 import { ProductCard } from "@/components/groups/product-card";
+import { productColorKey } from "@/lib/category/color-blocks";
 import {
   CLUSTER_CHANGE_LABELS,
   clusterCategories,
@@ -19,6 +20,7 @@ import type { CategoryCluster, Product } from "@/lib/types";
 export const CategoryGroupCard = memo(function CategoryGroupCard({
   cluster,
   products,
+  colorFilter,
   selected,
   linkedCount,
   onToggleSelect,
@@ -27,6 +29,7 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
 }: {
   cluster: CategoryCluster;
   products: Map<number, Product>;
+  colorFilter: ReadonlySet<string>;
   selected: boolean;
   linkedCount: number;
   onToggleSelect: (clusterId: number) => void;
@@ -53,7 +56,10 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
       ),
     [cluster, products],
   );
-  const first = members[0];
+  // С фильтром по цвету на карточке товар этого цвета, а не первый в группе.
+  const first =
+    members.find((product) => colorFilter.has(productColorKey(product))) ??
+    members[0];
   const handleSelect = useCallback(
     () => onToggleSelect(cluster.id),
     [onToggleSelect, cluster.id],

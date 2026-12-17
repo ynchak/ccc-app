@@ -51,6 +51,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { colorOptions, matchesClusterFilter } from "@/lib/category/color-filter";
 import { buildModelLinks } from "@/lib/category/links";
 import { exportUnifiedXlsx } from "@/lib/export/unified-xlsx";
 import { paginate, type PageSize } from "@/lib/pagination";
@@ -77,7 +78,6 @@ import {
   useCategoryViewStore,
   type ChangeFilter,
 } from "@/lib/store/category-view-store";
-import { matchesGroupQuery } from "@/lib/product";
 import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, Product } from "@/lib/types";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
@@ -107,26 +107,26 @@ function withFilteredClusters(
   };
 }
 
-/**
- * Группы секции, подходящие под поиск: все, если совпала сама категория.
- * null — ни категория, ни её группы под поиск не подходят.
- */
+/** Запрос для групп секции: пустой, если под него подошла сама категория. */
+function sectionQuery(section: CategorySection, query: string): string {
+  return section.title.toLowerCase().includes(query) ||
+    section.id.toLowerCase().includes(query)
+    ? ""
+    : query;
+}
+
+/** Группы секции, подходящие под поиск и выбранные цвета. */
 function searchSectionClusters(
   section: CategorySection,
   query: string,
+  colors: ReadonlySet<string>,
   products: Map<number, Product>,
-): CategoryCluster[] | null {
-  if (
-    !query ||
-    section.title.toLowerCase().includes(query) ||
-    section.id.toLowerCase().includes(query)
-  ) {
-    return section.clusters;
-  }
-  const matched = section.clusters.filter((cluster) =>
-    matchesGroupQuery(cluster, query, products),
+): CategoryCluster[] {
+  const groupQuery = sectionQuery(section, query);
+  if (!groupQuery && colors.size === 0) return section.clusters;
+  return section.clusters.filter((cluster) =>
+    matchesClusterFilter(cluster, groupQuery, colors, products),
   );
-  return matched.length > 0 ? matched : null;
 }
 
 function filterByChange(
@@ -246,6 +246,10 @@ export function CategoryApp() {
   const search = view.search;
   const categoryFilter = view.categoryFilter;
   const changeFilter = view.changeFilter;
+  const colorFilter = useMemo(
+    () => new Set(view.colorFilter),
+    [view.colorFilter],
+  );
   const groupPages = view.groupPages ?? {};
   const groupPageSizes = view.groupPageSizes ?? {};
   const page = view.page ?? 1;
@@ -315,6 +319,23 @@ export function CategoryApp() {
   const setChangeFilter = useCallback(
     (value: ChangeFilter) =>
       updateView(viewKey, { changeFilter: value, page: 1, groupPages: {} }),
+    [updateView, viewKey],
+  );
+  const setColorFilter = useCallback(
+    (value: string[]) =>
+      updateView(viewKey, { colorFilter: value, page: 1, groupPages: {} }),
+    [updateView, viewKey],
+  );
+  const resetFilters = useCallback(
+    () =>
+      updateView(viewKey, {
+        search: "",
+        categoryFilter: null,
+        changeFilter: "all",
+        colorFilter: [],
+        page: 1,
+        groupPages: {},
+      }),
     [updateView, viewKey],
   );
   const toggleSection = useCallback(
@@ -394,16 +415,24 @@ export function CategoryApp() {
     const base = categoryFilter
       ? sections.filter((section) => section.id === categoryFilter)
       : sections;
-    if (!query && changeFilter === "all") return base;
+    if (!query && colorFilter.size === 0 && changeFilter === "all") return base;
     return base.flatMap((section) => {
-      const searched = searchSectionClusters(section, query, products);
-      if (!searched) return [];
-      const matched = filterByChange(searched, changeFilter, products);
-      // При фильтре по изменениям пустые категории только мешают.
-      if (changeFilter !== "all" && matched.length === 0) return [];
+      const matched = filterByChange(
+        searchSectionClusters(section, query, colorFilter, products),
+        changeFilter,
+        products,
+      );
+      // Под фильтром пустые категории только мешают. Пустая остаётся,
+      // только если искали именно её.
+      const searchedByName =
+        Boolean(query) &&
+        !sectionQuery(section, query) &&
+        colorFilter.size === 0 &&
+        changeFilter === "all";
+      if (matched.length === 0 && !searchedByName) return [];
       return [withFilteredClusters(section, matched, products)];
     });
-  }, [sections, query, products, categoryFilter, changeFilter]);
+  }, [sections, query, products, categoryFilter, changeFilter, colorFilter]);
 
   /**
    * Страница категории: секция остаётся, даже если фильтр ничего не
@@ -413,7 +442,12 @@ export function CategoryApp() {
     if (openedCategoryPageId === null) return null;
     const section = sections.find((item) => item.id === openedCategoryPageId);
     if (!section) return null;
-    const searched = searchSectionClusters(section, query, products) ?? [];
+    const searched = searchSectionClusters(
+      section,
+      query,
+      colorFilter,
+      products,
+    );
     const countBy = (filter: ChangeFilter) =>
       filterByChange(searched, filter, products).length;
     return {
@@ -429,7 +463,33 @@ export function CategoryApp() {
         reviewed: countBy("reviewed"),
       } satisfies Record<ChangeFilter, number>,
     };
-  }, [openedCategoryPageId, sections, query, products, changeFilter]);
+  }, [
+    openedCategoryPageId,
+    sections,
+    query,
+    products,
+    changeFilter,
+    colorFilter,
+  ]);
+
+  /** Цвета среди найденного поиском — в открытой или выбранной категории. */
+  const colors = useMemo(() => {
+    const scopeId = openedCategoryPageId ?? categoryFilter;
+    const scope =
+      scopeId === null
+        ? sections
+        : sections.filter((section) => section.id === scopeId);
+    return colorOptions(
+      scope.flatMap((section) => {
+        const groupQuery = sectionQuery(section, query);
+        return section.clusters.map((cluster) => ({
+          cluster,
+          query: groupQuery,
+        }));
+      }),
+      products,
+    );
+  }, [openedCategoryPageId, categoryFilter, sections, query, products]);
 
   const categoryPage = useMemo(
     () => paginate(filteredSections, page, pageSize),
@@ -471,7 +531,7 @@ export function CategoryApp() {
     openedClusterId === null ? null : clusters.get(openedClusterId) ?? null;
 
   const isSectionExpanded = (section: CategorySection) =>
-    Boolean(query) || !collapsedSections.has(section.id);
+    Boolean(query) || colorFilter.size > 0 || !collapsedSections.has(section.id);
 
   const handleUndo = async () => {
     if (isUndoing) return;
@@ -739,6 +799,9 @@ export function CategoryApp() {
                 categories={categoryFilterOptions}
                 categoryFilter={categoryFilter}
                 onCategoryFilterChange={setCategoryFilter}
+                colors={colors}
+                colorFilter={view.colorFilter}
+                onColorFilterChange={setColorFilter}
                 changeFilter={changeFilter}
                 onChangeFilterChange={setChangeFilter}
                 changeCounts={
@@ -815,7 +878,7 @@ export function CategoryApp() {
                     expanded
                     pageMode
                     emptyLabel={
-                      changeFilter !== "all" || query
+                      changeFilter !== "all" || query || colorFilter.size > 0
                         ? "Немає груп за цим фільтром."
                         : undefined
                     }
@@ -829,6 +892,7 @@ export function CategoryApp() {
                     selectedClusterIds={selectedClusterIds}
                     modelLinks={modelLinks}
                     cardSize={cardSize}
+                    colorFilter={colorFilter}
                     onToggleSection={toggleSection}
                     onToggleSelect={toggleClusterSelection}
                     onOpen={setOpenedClusterId}
@@ -852,19 +916,23 @@ export function CategoryApp() {
                   </Empty>
                 )}
               </>
-            ) : filteredSections.length === 0 && changeFilter !== "all" ? (
+            ) : filteredSections.length === 0 &&
+              (changeFilter !== "all" || query || colorFilter.size > 0) ? (
               <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <HugeiconsIcon icon={CheckmarkCircle01Icon} />
                   </EmptyMedia>
                   <EmptyTitle>
-                    {changeFilter === "pending" && !query && !categoryFilter
+                    {changeFilter === "pending" &&
+                    !query &&
+                    !categoryFilter &&
+                    colorFilter.size === 0
                       ? "Усі групи оброблено"
                       : "Немає груп за цим фільтром"}
                   </EmptyTitle>
                 </EmptyHeader>
-                <Button variant="outline" onClick={() => setChangeFilter("all")}>
+                <Button variant="outline" onClick={resetFilters}>
                   Показати всі групи
                 </Button>
               </Empty>
@@ -894,6 +962,7 @@ export function CategoryApp() {
                       selectedClusterIds={selectedClusterIds}
                       modelLinks={modelLinks}
                       cardSize={cardSize}
+                      colorFilter={colorFilter}
                       onToggleSection={toggleSection}
                       onToggleSelect={toggleClusterSelection}
                       onOpen={setOpenedClusterId}

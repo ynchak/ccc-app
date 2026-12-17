@@ -31,6 +31,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   selectedClusterIds,
   modelLinks,
   cardSize,
+  colorFilter,
   onToggleSection,
   onToggleSelect,
   onOpen,
@@ -51,6 +52,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   selectedClusterIds: Set<number>;
   modelLinks: Map<number, ModelLink[]>;
   cardSize: CardWidth;
+  /** Выбранные цвета: карточка показывает товар такого цвета. */
+  colorFilter: ReadonlySet<string>;
   onToggleSection: (sectionId: string) => void;
   onToggleSelect: (clusterId: number) => void;
   onOpen: (clusterId: number) => void;
@@ -181,6 +184,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                     key={cluster.id}
                     cluster={cluster}
                     products={products}
+                    colorFilter={colorFilter}
                     selected={selectedClusterIds.has(cluster.id)}
                     linkedCount={modelLinks.get(cluster.id)?.length ?? 0}
                     onToggleSelect={onToggleSelect}

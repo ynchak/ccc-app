@@ -15,7 +15,8 @@ export interface ColorBlock {
 /** Метка блока для товаров без цвета. */
 export const MISSING_COLOR_LABEL = "Без кольору";
 
-function colorKey(product: Product): string {
+/** Цвет товара для сравнения: trim + нижний регистр; пусто — без цвета. */
+export function productColorKey(product: Product): string {
   return (product.color ?? "").trim().toLocaleLowerCase("uk");
 }
 
@@ -33,7 +34,7 @@ export function splitProductsByColor(products: Product[]): ColorBlock[] {
   let missing: ColorBlock | null = null;
 
   for (const product of products) {
-    const key = colorKey(product);
+    const key = productColorKey(product);
 
     if (!key) {
       if (!missing) {

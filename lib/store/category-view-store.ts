@@ -21,6 +21,8 @@ export interface CategoryViewState {
   collapsedSections: string[];
   categoryFilter: string | null;
   changeFilter: ChangeFilter;
+  /** Ключи выбранных цветов (productColorKey); пусто — все цвета. */
+  colorFilter: string[];
   /** Открытая страница категории; null — список всех категорий. */
   openedCategoryId: string | null;
   search: string;
@@ -35,6 +37,7 @@ const DEFAULT_VIEW: CategoryViewState = {
   collapsedSections: [],
   categoryFilter: null,
   changeFilter: "all",
+  colorFilter: [],
   openedCategoryId: null,
   search: "",
   scrollTop: 0,

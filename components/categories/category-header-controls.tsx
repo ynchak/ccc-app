@@ -15,6 +15,7 @@ import {
 } from "@hugeicons/core-free-icons";
 
 import { MetaDot } from "@/components/app-header";
+import { ColorFilterMenu } from "@/components/categories/color-filter-menu";
 import { CardSizeMenu } from "@/components/groups/card-size-menu";
 import { MenuCheck, ToolbarMenuButton } from "@/components/groups/group-toolbar";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { CardWidth } from "@/lib/card-size";
 import { categoriesLabel, groupsLabel, productsLabel } from "@/lib/plural";
+import type { ColorOption } from "@/lib/category/color-filter";
 import type { ChangeFilter } from "@/lib/store/category-view-store";
 import type { CategoryRef } from "@/lib/types";
 
@@ -193,6 +195,9 @@ export function CategoryViewToolbar({
   categories,
   categoryFilter,
   onCategoryFilterChange,
+  colors,
+  colorFilter,
+  onColorFilterChange,
   changeFilter,
   onChangeFilterChange,
   changeCounts,
@@ -207,6 +212,9 @@ export function CategoryViewToolbar({
   categories: (CategoryRef & { count?: number })[];
   categoryFilter: string | null;
   onCategoryFilterChange: (value: string | null) => void;
+  colors: ColorOption[];
+  colorFilter: readonly string[];
+  onColorFilterChange: (value: string[]) => void;
   changeFilter: ChangeFilter;
   onChangeFilterChange: (value: ChangeFilter) => void;
   changeCounts: Record<ChangeFilter, number>;
@@ -245,6 +253,11 @@ export function CategoryViewToolbar({
       />
 
       <div className="ml-auto flex items-center gap-1">
+        <ColorFilterMenu
+          options={colors}
+          value={colorFilter}
+          onChange={onColorFilterChange}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
