@@ -52,7 +52,7 @@ export function LockedBanner({
       </div>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className="data-[size=default]:sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>Розблокувати категорії?</AlertDialogTitle>
             <AlertDialogDescription>
