@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +42,10 @@ export function BulkColorDialog({
   const clusters = useCategoryStore((state) => state.clusters);
   const products = useCategoryStore((state) => state.products);
   const recolorProducts = useCategoryStore((state) => state.recolorProducts);
+  const clearClusterSelection = useCategoryStore(
+    (state) => state.clearClusterSelection,
+  );
+  const savedRef = useRef(false);
   const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
   const [isSaving, setIsSaving] = useState(false);
 
@@ -101,6 +105,7 @@ export function BulkColorDialog({
         })),
       );
       notify(`Колір змінено: ${productsLabel(count)}`, "success");
+      savedRef.current = true;
       close();
     } catch {
       notify("Не вдалося змінити кольори", "error");
@@ -110,7 +115,16 @@ export function BulkColorDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(next) : close())}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => (next ? onOpenChange(next) : close())}
+      onOpenChangeComplete={(next) => {
+        // Выбор снимаем после анимации, иначе список опустеет на глазах.
+        if (next || !savedRef.current) return;
+        savedRef.current = false;
+        clearClusterSelection();
+      }}
+    >
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Змінити кольори</DialogTitle>

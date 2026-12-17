@@ -46,11 +46,18 @@ export function BulkProductsDialog({
   const clusters = useCategoryStore((state) => state.clusters);
   const products = useCategoryStore((state) => state.products);
   const editProducts = useCategoryStore((state) => state.editProducts);
+  const clearClusterSelection = useCategoryStore(
+    (state) => state.clearClusterSelection,
+  );
+  /** Идёт анимация закрытия: таблица ещё видна и не должна опустеть. */
+  const [closing, setClosing] = useState(false);
+  const savedRef = useRef(false);
+  const active = open || closing;
 
   // Товары одной группы идут подряд.
   const members = useMemo<Product[]>(
     () =>
-      open
+      active
         ? clusterIds.flatMap((clusterId) =>
             sortProductIds(
               clusters.get(clusterId)?.productIds ?? [],
@@ -58,11 +65,13 @@ export function BulkProductsDialog({
             ).flatMap((id) => products.get(id) ?? []),
           )
         : [],
-    [open, clusterIds, clusters, products],
+    [active, clusterIds, clusters, products],
   );
-  const editor = useProductsEditor(members, (edits) =>
-    editProducts(clusterIds, edits),
-  );
+  const editor = useProductsEditor(members, async (edits) => {
+    const count = await editProducts(clusterIds, edits);
+    if (count > 0) savedRef.current = true;
+    return count;
+  });
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
@@ -85,9 +94,18 @@ export function BulkProductsDialog({
 
   const close = () => {
     setConfirmClose(false);
+    setClosing(true);
+    onOpenChange(false);
+  };
+
+  const handleClosed = () => {
+    setClosing(false);
     editor.reset();
     setPage(1);
-    onOpenChange(false);
+    // Правки сохранены — с этими группами закончили. Пока окно открыто,
+    // выбор нужен: в нём продолжают править те же товары.
+    if (savedRef.current) clearClusterSelection();
+    savedRef.current = false;
   };
 
   return (
@@ -98,6 +116,9 @@ export function BulkProductsDialog({
           if (next) onOpenChange(true);
           else if (editor.isDirty) setConfirmClose(true);
           else close();
+        }}
+        onOpenChangeComplete={(next) => {
+          if (!next) handleClosed();
         }}
       >
         <DialogContent
