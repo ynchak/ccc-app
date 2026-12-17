@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
+  CheckmarkCircle01Icon,
   FileImportIcon,
   PaintBoardIcon,
   Search01Icon,
@@ -62,6 +63,7 @@ import {
   ATTENTION_SECTION_ID,
   clusterCategories,
   isClusterChanged,
+  isClusterPending,
   useCategoryCounters,
   useCategoryOptions,
   useCategoryPickerOptions,
@@ -133,10 +135,9 @@ function filterByChange(
   products: Map<number, Product>,
 ): CategoryCluster[] {
   if (filter === "all") return clusters;
-  const wantChanged = filter === "changed";
-  return clusters.filter(
-    (cluster) => isClusterChanged(cluster, products) === wantChanged,
-  );
+  if (filter === "reviewed") return clusters.filter((item) => item.reviewed);
+  const matches = filter === "changed" ? isClusterChanged : isClusterPending;
+  return clusters.filter((cluster) => matches(cluster, products));
 }
 
 
@@ -165,6 +166,9 @@ export function CategoryApp() {
   const setClusterTarget = useCategoryStore((state) => state.setClusterTarget);
   const moveClustersToCategory = useCategoryStore(
     (state) => state.moveClustersToCategory,
+  );
+  const setClustersReviewed = useCategoryStore(
+    (state) => state.setClustersReviewed,
   );
   const splitClusterByCategory = useCategoryStore(
     (state) => state.splitClusterByCategory,
@@ -410,9 +414,8 @@ export function CategoryApp() {
     const section = sections.find((item) => item.id === openedCategoryPageId);
     if (!section) return null;
     const searched = searchSectionClusters(section, query, products) ?? [];
-    const changed = searched.filter((cluster) =>
-      isClusterChanged(cluster, products),
-    ).length;
+    const countBy = (filter: ChangeFilter) =>
+      filterByChange(searched, filter, products).length;
     return {
       section: withFilteredClusters(
         section,
@@ -421,8 +424,9 @@ export function CategoryApp() {
       ),
       counts: {
         all: searched.length,
-        changed,
-        unchanged: searched.length - changed,
+        pending: countBy("pending"),
+        changed: countBy("changed"),
+        reviewed: countBy("reviewed"),
       } satisfies Record<ChangeFilter, number>,
     };
   }, [openedCategoryPageId, sections, query, products, changeFilter]);
@@ -456,6 +460,9 @@ export function CategoryApp() {
   const selectedMixed = selectedClusters.filter(
     (cluster) => clusterCategories(cluster, products).length > 1,
   ).length;
+  const allSelectedReviewed =
+    selectedClusters.length > 0 &&
+    selectedClusters.every((cluster) => cluster.reviewed);
   const openedClusterData =
     openedClusterId === null ? null : clusters.get(openedClusterId) ?? null;
 
@@ -584,6 +591,37 @@ export function CategoryApp() {
     setBulkTargetId("");
   };
 
+  const handleSetReviewed = useCallback(
+    async (clusterIds: number[], reviewed: boolean) => {
+      try {
+        return await setClustersReviewed(clusterIds, reviewed);
+      } catch {
+        notify("Не вдалося зберегти позначку", "error");
+        return 0;
+      }
+    },
+    [setClustersReviewed],
+  );
+  // Без уведомления: отметка видна на карточке, а ставят их подряд.
+  const handleCardReviewed = useCallback(
+    (clusterId: number, reviewed: boolean) => {
+      void handleSetReviewed([clusterId], reviewed);
+    },
+    [handleSetReviewed],
+  );
+
+  const handleBulkReviewed = async () => {
+    const reviewed = !allSelectedReviewed;
+    const count = await handleSetReviewed([...selectedClusterIds], reviewed);
+    if (count === 0) return;
+    notify(
+      reviewed
+        ? `Позначено перевіреними: ${groupsLabel(count)}`
+        : `Позначку знято: ${groupsLabel(count)}`,
+      "success",
+    );
+  };
+
   const handleSplit = async (clusterId: number) => {
     const ok = await splitClusterByCategory(clusterId);
     if (!ok) {
@@ -704,8 +742,9 @@ export function CategoryApp() {
                     ? openedPage.counts
                     : {
                         all: counters.clusters,
+                        pending: counters.pendingClusters,
                         changed: counters.changedClusters,
-                        unchanged: counters.clusters - counters.changedClusters,
+                        reviewed: counters.reviewedClusters,
                       }
                 }
                 onExpandAll={expandAll}
@@ -789,6 +828,7 @@ export function CategoryApp() {
                     onToggleSection={toggleSection}
                     onToggleSelect={toggleClusterSelection}
                     onOpen={setOpenedClusterId}
+                    onSetReviewed={locked ? undefined : handleCardReviewed}
                     onAddSelection={addClusterSelection}
                     onRemoveSelection={removeClusterSelection}
                     onGroupPageChange={setGroupPage}
@@ -808,6 +848,22 @@ export function CategoryApp() {
                   </Empty>
                 )}
               </>
+            ) : filteredSections.length === 0 && changeFilter !== "all" ? (
+              <Empty className="bg-card py-12 shadow-e2 ring-1 ring-hairline">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <HugeiconsIcon icon={CheckmarkCircle01Icon} />
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    {changeFilter === "pending" && !query && !categoryFilter
+                      ? "Усі групи оброблено"
+                      : "Немає груп за цим фільтром"}
+                  </EmptyTitle>
+                </EmptyHeader>
+                <Button variant="outline" onClick={() => setChangeFilter("all")}>
+                  Показати всі групи
+                </Button>
+              </Empty>
             ) : (
               <>
                 <GroupPagination
@@ -837,6 +893,7 @@ export function CategoryApp() {
                       onToggleSection={toggleSection}
                       onToggleSelect={toggleClusterSelection}
                       onOpen={setOpenedClusterId}
+                      onSetReviewed={locked ? undefined : handleCardReviewed}
                       onOpenPage={openCategoryPage}
                       onAddSelection={addClusterSelection}
                       onRemoveSelection={removeClusterSelection}
@@ -873,8 +930,8 @@ export function CategoryApp() {
             sidebarCollapsed ? "" : "lg:left-[18.5rem]"
           }`}
         >
-          <div className="pointer-events-auto mx-auto flex w-full max-w-5xl animate-in flex-wrap items-center gap-2 rounded-2xl bg-popover/85 py-2 pr-2 pl-4 shadow-e4 ring-1 ring-hairline backdrop-blur-xl backdrop-saturate-150 duration-300 ease-spring fade-in-0 slide-in-from-bottom-4">
-            <span className="min-w-0 flex-1 text-sm">
+          <div className="pointer-events-auto mx-auto flex w-full max-w-5xl animate-in flex-wrap items-center gap-2 rounded-2xl bg-popover/85 px-3 py-2.5 shadow-e4 ring-1 ring-hairline backdrop-blur-xl backdrop-saturate-150 duration-300 ease-spring fade-in-0 slide-in-from-bottom-4">
+            <span className="min-w-0 basis-full text-sm">
               <span className="font-medium">
                 Вибрано {groupsLabel(selectedClusterIds.size)}
               </span>
@@ -896,13 +953,23 @@ export function CategoryApp() {
               onChange={setBulkTargetId}
               placeholder="— Перенести в категорію —"
               ariaLabel="Категорія для перенесення"
-              className="w-64"
+              className="min-w-56 flex-1"
             />
             <Button
               onClick={() => void handleBulkMove()}
               disabled={!bulkTargetId}
             >
               Перенести
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => void handleBulkReviewed()}
+            >
+              <HugeiconsIcon
+                icon={CheckmarkCircle01Icon}
+                data-icon="inline-start"
+              />
+              {allSelectedReviewed ? "Зняти «Перевірено»" : "Перевірено"}
             </Button>
             <Button
               variant="outline"
@@ -985,6 +1052,14 @@ export function CategoryApp() {
           if (openedClusterData) {
             void handleDetach(openedClusterData.id, productIds);
           }
+        }}
+        onSetReviewed={(reviewed) => {
+          if (!openedClusterData) return;
+          const { id } = openedClusterData;
+          void handleSetReviewed([id], reviewed).then((count) => {
+            // С группой закончили — окно больше не нужно.
+            if (count > 0 && reviewed) setOpenedClusterId(null);
+          });
         }}
         onMerge={(otherId) => {
           if (openedClusterData) {

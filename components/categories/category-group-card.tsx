@@ -23,6 +23,7 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
   linkedCount,
   onToggleSelect,
   onOpen,
+  onSetReviewed,
 }: {
   cluster: CategoryCluster;
   products: Map<number, Product>;
@@ -30,6 +31,8 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
   linkedCount: number;
   onToggleSelect: (clusterId: number) => void;
   onOpen: (clusterId: number) => void;
+  /** Нет — отметку можно только видеть (категории зафиксированы). */
+  onSetReviewed?: (clusterId: number, reviewed: boolean) => void;
 }) {
   const members = useMemo(
     () =>
@@ -60,6 +63,12 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
     [onOpen, cluster.id],
   );
 
+  const reviewed = Boolean(cluster.reviewed);
+  const handleReviewed = useCallback(
+    () => onSetReviewed?.(cluster.id, !reviewed),
+    [onSetReviewed, cluster.id, reviewed],
+  );
+
   if (!first) return null;
 
   return (
@@ -75,6 +84,8 @@ export const CategoryGroupCard = memo(function CategoryGroupCard({
       groupLinkedCount={linkedCount}
       groupChanges={changes}
       groupProducts={members}
+      groupReviewed={reviewed}
+      onToggleReviewed={onSetReviewed ? handleReviewed : undefined}
     />
   );
 });

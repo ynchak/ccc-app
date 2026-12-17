@@ -59,7 +59,11 @@ import type {
   Product,
 } from "@/lib/types";
 
-const UNDO_LIMIT = 20;
+/**
+ * Запись хранит только разницу, поэтому история может быть длинной: отметки
+ * «перевірено» ставятся подряд и не должны вытеснять из неё правки.
+ */
+const UNDO_LIMIT = 100;
 
 /**
  * Запись истории отмены — только разница, а не снимок всего файла.
@@ -326,6 +330,14 @@ export function isClusterChanged(
   return clusterStats(cluster, products).changes.length > 0;
 }
 
+/** Ещё не обработан: кластер не меняли и не отметили проверенным. */
+export function isClusterPending(
+  cluster: CategoryCluster,
+  products: Map<number, Product>,
+): boolean {
+  return !cluster.reviewed && !isClusterChanged(cluster, products);
+}
+
 /** Сколько товаров кластера изменят категорию, название или цвет. */
 export function changedProductsCount(
   clusters: Iterable<CategoryCluster>,
@@ -504,6 +516,14 @@ interface CategoryState {
     clusterIds: number[],
     categoryId: string,
     categoryTitle: string,
+  ) => Promise<number>;
+  /**
+   * Ставит или снимает отметку «перевірено». Возвращает число групп, у
+   * которых отметка изменилась.
+   */
+  setClustersReviewed: (
+    clusterIds: number[],
+    reviewed: boolean,
   ) => Promise<number>;
   splitClusterByCategory: (clusterId: number) => Promise<boolean>;
   detachProducts: (clusterId: number, productIds: number[]) => Promise<boolean>;
@@ -1084,6 +1104,41 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     return updated.length;
   },
 
+  async setClustersReviewed(clusterIds, reviewed) {
+    // Категории зафиксированы, пока есть собранная из них группировка.
+    if (get().linkedGroupingId !== null) return 0;
+    const ids = new Set(clusterIds);
+    const withMark = (clusters: Map<number, CategoryCluster>) =>
+      [...ids].flatMap((id) => {
+        const cluster = clusters.get(id);
+        return cluster && Boolean(cluster.reviewed) !== reviewed
+          ? [{ ...cluster, reviewed: reviewed || undefined }]
+          : [];
+      });
+
+    const stored = withMark(get().clusters);
+    if (stored.length === 0) return 0;
+    await putCategoryClusters(stored);
+
+    // Карточки отмечают быстро одну за другой: пока шла запись, состояние
+    // могло измениться, поэтому берём его заново.
+    const state = get();
+    const before = state.clusters;
+    const updated = withMark(before);
+    if (updated.length === 0) return 0;
+    const next = new Map(before);
+    for (const cluster of updated) next.set(cluster.id, cluster);
+    set({
+      clusters: next,
+      selectedClusterIds: new Set(
+        [...state.selectedClusterIds].filter((id) => !ids.has(id)),
+      ),
+      lastSavedAt: Date.now(),
+    });
+    recordUndo(before, reviewed ? "Групи перевірено" : "Позначку знято");
+    return updated.length;
+  },
+
   async splitClusterByCategory(clusterId) {
     // Категории зафиксированы, пока есть собранная из них группировка.
     if (get().linkedGroupingId !== null) return false;
@@ -1177,6 +1232,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       productIds: sortProductIds(remaining, state.products),
       manual: true,
       regrouped: true,
+      // Состав другой — прежняя отметка «перевірено» к нему не относится.
+      reviewed: undefined,
     };
 
     let order = nextClusterOrder(state.clusters);
@@ -1263,6 +1320,8 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       targetCategoryTitle,
       manual: true,
       regrouped: true,
+      // Состав другой — прежняя отметка «перевірено» к нему не относится.
+      reviewed: undefined,
     };
 
     await putCategoryClusters([updated]);
@@ -1441,6 +1500,10 @@ export function useCategoryCounters() {
       changedClusters: list.filter((cluster) =>
         isClusterChanged(cluster, products),
       ).length,
+      pendingClusters: list.filter((cluster) =>
+        isClusterPending(cluster, products),
+      ).length,
+      reviewedClusters: list.filter((cluster) => cluster.reviewed).length,
     };
   }, [products, clusters]);
 }

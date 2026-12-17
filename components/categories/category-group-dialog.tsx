@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  CheckmarkCircle01Icon,
   Link01Icon,
   Scissor01Icon,
   SquareLock02Icon,
@@ -156,6 +157,7 @@ export function CategoryGroupDialog({
   onSplit,
   onDetach,
   onMerge,
+  onSetReviewed,
   readOnly = false,
 }: {
   cluster: CategoryCluster | null;
@@ -169,6 +171,7 @@ export function CategoryGroupDialog({
   onSplit: () => void;
   onDetach: (productIds: number[]) => void;
   onMerge: (otherClusterId: number) => void;
+  onSetReviewed: (reviewed: boolean) => void;
   /** Категории зафиксированы: группу можно только смотреть. */
   readOnly?: boolean;
 }) {
@@ -474,6 +477,19 @@ export function CategoryGroupDialog({
                 · Ctrl+Enter — зберегти
               </span>
               <div className="ml-auto flex gap-2">
+                <Button
+                  variant="outline"
+                  aria-pressed={Boolean(cluster.reviewed)}
+                  onClick={() => onSetReviewed(!cluster.reviewed)}
+                  disabled={isDirty || isSaving}
+                  title={dirtyHint}
+                >
+                  <HugeiconsIcon
+                    icon={CheckmarkCircle01Icon}
+                    data-icon="inline-start"
+                  />
+                  {cluster.reviewed ? "Зняти «Перевірено»" : "Перевірено"}
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => setDrafts(new Map())}

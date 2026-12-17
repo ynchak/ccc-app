@@ -121,6 +121,8 @@ export const ProductCard = memo(function ProductCard({
   groupLinkedCount = 0,
   groupChanges,
   groupProducts,
+  groupReviewed = false,
+  onToggleReviewed,
 }: {
   product: Product;
   onMove?: (product: Product) => void;
@@ -137,6 +139,9 @@ export const ProductCard = memo(function ProductCard({
   groupChanges?: readonly string[];
   /** Все товары группы: кнопка Gomer открывает их, а не только первый. */
   groupProducts?: readonly Product[];
+  /** Группа отмечена проверенной. */
+  groupReviewed?: boolean;
+  onToggleReviewed?: () => void;
 }) {
   const appSelected = useAppStore((s) =>
     s.selectedProductIds.has(product.id),
@@ -405,6 +410,31 @@ export const ProductCard = memo(function ProductCard({
               </>
             ) : null}
 
+            {isGroup && (onToggleReviewed || groupReviewed) ? (
+              <button
+                type="button"
+                onClick={onToggleReviewed}
+                disabled={!onToggleReviewed}
+                aria-pressed={groupReviewed}
+                aria-label={`Перевірено: ${product.goodsTitle}`}
+                title={
+                  !onToggleReviewed
+                    ? "Перевірено"
+                    : groupReviewed
+                      ? "Перевірено — натисніть, щоб зняти позначку"
+                      : "Позначити перевіреною"
+                }
+                className={cn(
+                  "flex size-7 shrink-0 items-center justify-center rounded-lg transition-[color,scale] outline-none focus-visible:ring-3 focus-visible:ring-ring/40 enabled:active:scale-95",
+                  GLASS,
+                  groupReviewed
+                    ? "text-emerald-700 dark:text-emerald-300"
+                    : cn("text-muted-foreground hover:text-foreground", REVEAL),
+                )}
+              >
+                <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-4" />
+              </button>
+            ) : null}
             {isGroup && groupCount ? (
               <span
                 className={cn(

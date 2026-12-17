@@ -10,8 +10,11 @@ import type { PageSize } from "@/lib/pagination";
 /** Количество категорий на странице по умолчанию. */
 export const CATEGORY_PAGE_SIZE_DEFAULT: PageSize = 25;
 
-/** Какие группы показывать по признаку изменений. */
-export type ChangeFilter = "all" | "changed" | "unchanged";
+/**
+ * Какие группы показывать. `pending` — не обработанные: без изменений и без
+ * отметки «перевірено».
+ */
+export type ChangeFilter = "all" | "pending" | "changed" | "reviewed";
 
 /** Сохраняемое состояние экрана категорий для одного файла. */
 export interface CategoryViewState {
@@ -40,6 +43,25 @@ const DEFAULT_VIEW: CategoryViewState = {
   page: 1,
   pageSize: CATEGORY_PAGE_SIZE_DEFAULT,
 };
+
+/** v1 → v2: фильтр «Не змінені» стал фильтром «Не оброблені». */
+export function migrateCategoryViews(
+  persisted: unknown,
+  version: number,
+): Pick<CategoryViewStore, "views"> {
+  const state = persisted as Pick<CategoryViewStore, "views">;
+  if (version >= 2) return state;
+  return {
+    views: Object.fromEntries(
+      Object.entries(state?.views ?? {}).map(([key, view]) => [
+        key,
+        (view.changeFilter as string) === "unchanged"
+          ? { ...view, changeFilter: "pending" as const }
+          : view,
+      ]),
+    ),
+  };
+}
 
 const viewStorage = safeLocalStorage<Pick<CategoryViewStore, "views">>();
 
@@ -70,7 +92,8 @@ export const useCategoryViewStore = create<CategoryViewStore>()(
     }),
     {
       name: "ccc-category-views-v1",
-      version: 1,
+      version: 2,
+      migrate: migrateCategoryViews,
       storage: viewStorage,
       partialize: (state) => ({ views: state.views }),
     },

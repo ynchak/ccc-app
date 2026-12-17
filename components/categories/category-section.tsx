@@ -34,6 +34,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   onToggleSection,
   onToggleSelect,
   onOpen,
+  onSetReviewed,
   onOpenPage,
   onAddSelection,
   onRemoveSelection,
@@ -53,6 +54,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   onToggleSection: (sectionId: string) => void;
   onToggleSelect: (clusterId: number) => void;
   onOpen: (clusterId: number) => void;
+  onSetReviewed?: (clusterId: number, reviewed: boolean) => void;
   onOpenPage?: (sectionId: string) => void;
   onAddSelection: (clusterIds: number[]) => void;
   onRemoveSelection: (clusterIds: number[]) => void;
@@ -183,6 +185,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                     linkedCount={modelLinks.get(cluster.id)?.length ?? 0}
                     onToggleSelect={onToggleSelect}
                     onOpen={onOpen}
+                    onSetReviewed={onSetReviewed}
                   />
                 ))}
               </div>

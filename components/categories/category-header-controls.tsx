@@ -36,8 +36,9 @@ import type { CategoryRef } from "@/lib/types";
 
 const CHANGE_FILTER_OPTIONS: { value: ChangeFilter; label: string }[] = [
   { value: "all", label: "Усі" },
+  { value: "pending", label: "Не оброблені" },
   { value: "changed", label: "Змінені" },
-  { value: "unchanged", label: "Не змінені" },
+  { value: "reviewed", label: "Перевірені" },
 ];
 
 /** Сводка файла категорий под названием в хедере. */
@@ -224,7 +225,7 @@ export function CategoryViewToolbar({
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <SegmentedControl
         size="sm"
-        label="Фільтр груп за змінами"
+        label="Фільтр груп за станом"
         value={changeFilter}
         onChange={onChangeFilterChange}
         options={CHANGE_FILTER_OPTIONS.map((option) => ({
