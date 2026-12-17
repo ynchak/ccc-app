@@ -292,7 +292,7 @@ function EditableCell({
           type="button"
           onClick={onRepeat}
           className="self-start rounded px-2 text-xs font-medium text-primary hover:underline"
-          title="Повторити цю правку в інших товарах групи: відмінні частини (розмір тощо) не зачіпаються"
+          title="Повторити цю правку в інших товарах: відмінні частини (розмір тощо) не зачіпаються"
         >
           Так само ще в {productsLabel(repeatCount)}
         </button>
@@ -312,6 +312,8 @@ export function ProductsTable({
   onChange,
   onRevert,
   onRepeat,
+  visibleIds,
+  repeatSourceId,
 }: {
   blocks: ColorBlock[];
   drafts: ProductDrafts;
@@ -324,6 +326,13 @@ export function ProductsTable({
   ) => void;
   onRevert: (product: Product) => void;
   onRepeat: (product: Product, field: TitleField) => void;
+  /** Строки текущей страницы; без него показываются все товары. */
+  visibleIds?: ReadonlySet<number>;
+  /**
+   * Предлагать «Так само ще в…» только у этого товара. Без него — у всех
+   * изменённых: на сотнях товаров такой подсчёт слишком дорогой.
+   */
+  repeatSourceId?: number | null;
 }) {
   const allProducts = blocks.flatMap((block) => block.products);
   const allIds = allProducts.map((product) => product.id);
@@ -360,6 +369,10 @@ export function ProductsTable({
           </tr>
         </thead>
         {blocks.map((block) => {
+          const rows = visibleIds
+            ? block.products.filter((product) => visibleIds.has(product.id))
+            : block.products;
+          if (rows.length === 0) return null;
           const blockIds = block.products.map((product) => product.id);
           const blockSelected = blockIds.every((id) => selectedIds.has(id));
           const blockColors = new Set(
@@ -410,7 +423,7 @@ export function ProductsTable({
                   />
                 </td>
               </tr>
-              {block.products.map((product) => {
+              {rows.map((product) => {
                 const draft = draftValues(product, drafts);
                 const changed = isDraftChanged(product, draft);
                 const cell = (field: DraftField, label: string) => {
@@ -424,7 +437,10 @@ export function ProductsTable({
                       previewValue={previewFor(product, draft, field)}
                       label={label}
                       repeatCount={
-                        titleField && changed
+                        titleField &&
+                        changed &&
+                        (repeatSourceId === undefined ||
+                          repeatSourceId === product.id)
                           ? countRepeatedEdit(
                               product,
                               drafts,

@@ -96,7 +96,7 @@ test("после перехода категории зафиксированы,
   assert.equal(
     await useCategoryStore
       .getState()
-      .editClusterProducts(cluster.id, [{ productId, color: "Лавандовий" }]),
+      .editProducts([cluster.id], [{ productId, color: "Лавандовий" }]),
     1,
   );
   const goodsId = useCategoryStore.getState().products.get(productId)?.goodsId;

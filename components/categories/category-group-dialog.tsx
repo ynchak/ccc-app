@@ -11,25 +11,15 @@ import {
 
 import { CategoryPicker } from "@/components/categories/category-picker";
 import {
-  EMPTY_REPLACE,
   ProductsTable,
   ReplaceBar,
-  replaceFields,
-  replaceRule,
-  type ReplacePreview,
-  type ReplaceState,
 } from "@/components/categories/cluster-products-editor";
-import { ProductCard } from "@/components/groups/product-card";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  DiscardChangesDialog,
+  ProductsEditorFooter,
+} from "@/components/categories/products-editor-footer";
+import { useProductsEditor } from "@/components/categories/use-products-editor";
+import { ProductCard } from "@/components/groups/product-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,28 +30,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cardGridStyle, type CardWidth } from "@/lib/card-size";
-import { splitProductsByColor } from "@/lib/category/color-blocks";
 import type { ModelLink } from "@/lib/category/links";
-import {
-  countReplaceRule,
-  draftEdits,
-  draftValues,
-  isDraftChanged,
-  withDraftValues,
-  withRepeatedEdit,
-  withReplaceRule,
-  type ProductDraft,
-  type TitleField,
-} from "@/lib/category/product-drafts";
 import { productsLabel } from "@/lib/plural";
-import { toggleInSet } from "@/lib/set";
 import {
   clusterCategories,
   isCategoryChanged,
   targetCategoryFor,
   useCategoryStore,
 } from "@/lib/store/category-store";
-import { notify } from "@/lib/store/toast-store";
 import type { CategoryCluster, CategoryRef, Product } from "@/lib/types";
 
 /** Превью другой группы, с которой предлагается объединение. */
@@ -189,20 +165,16 @@ export function CategoryGroupDialog({
     () => (cluster ? clusterCategories(cluster, products) : []),
     [cluster, products],
   );
-  // Блоки — по сохранённым цветам, чтобы строки не прыгали во время ввода.
-  const colorBlocks = useMemo(() => splitProductsByColor(members), [members]);
-  const editClusterProducts = useCategoryStore(
-    (state) => state.editClusterProducts,
+  const editProducts = useCategoryStore((state) => state.editProducts);
+  const editor = useProductsEditor(members, (edits) =>
+    cluster ? editProducts([cluster.id], edits) : Promise.resolve(0),
   );
+  const { selectedIds, isDirty, isSaving } = editor;
 
   const fallbackTarget =
     cluster?.targetCategoryId ??
     (categoryCounts.length === 1 ? categoryCounts[0].id : "");
   const [draftCategoryId, setDraftCategoryId] = useState(fallbackTarget);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [drafts, setDrafts] = useState<Map<number, ProductDraft>>(new Map());
-  const [replace, setReplace] = useState<ReplaceState>(EMPTY_REPLACE);
-  const [isSaving, setIsSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
 
   if (!cluster) return null;
@@ -210,12 +182,6 @@ export function CategoryGroupDialog({
   const first = members[0];
   const mixed = categoryCounts.length > 1;
   const selectedCount = selectedIds.size;
-  // Черновик с одними пробелами по краям — не изменение: они обрежутся.
-  const dirtyCount = members.filter((product) => {
-    const draft = drafts.get(product.id);
-    return draft !== undefined && isDraftChanged(product, draft);
-  }).length;
-  const isDirty = dirtyCount > 0;
   const canDetach = selectedCount > 0 && selectedCount < members.length;
   const target = first ? targetCategoryFor(cluster, first) : null;
   const currentCategoryId =
@@ -225,77 +191,6 @@ export function CategoryGroupDialog({
     (cluster.targetCategoryId
       ? draftCategoryId !== cluster.targetCategoryId
       : mixed || draftCategoryId !== currentCategoryId);
-
-  // Замена — к выбранным товарам, если они есть, иначе ко всем.
-  const scope =
-    selectedCount > 0
-      ? members.filter((product) => selectedIds.has(product.id))
-      : members;
-  const scopeLabel =
-    selectedCount > 0 ? `у вибраних (${selectedCount})` : "в усіх";
-  const rule = replaceRule(replace);
-  const fields = replaceFields(replace);
-  const affectedCount = replace.find.trim()
-    ? countReplaceRule(drafts, scope, rule, fields)
-    : 0;
-  const preview: ReplacePreview | null =
-    affectedCount > 0
-      ? {
-          rule,
-          fields,
-          productIds: new Set(scope.map((product) => product.id)),
-        }
-      : null;
-
-  const toggleMany = (productIds: number[]) => {
-    setSelectedIds((current) => {
-      const allSelected = productIds.every((id) => current.has(id));
-      const next = new Set(current);
-      for (const id of productIds) {
-        if (allSelected) next.delete(id);
-        else next.add(id);
-      }
-      return next;
-    });
-  };
-
-  // Название первого товара (из выбранных, если они есть) как есть:
-  // шаблон со `*` пользователь правит сам.
-  const handleFillReplace = (field: TitleField) => {
-    const first = scope[0];
-    if (!first) return;
-    const template = draftValues(first, drafts)[field];
-    setReplace((current) => ({
-      ...current,
-      find: template,
-      replace: template,
-      titleRu: field === "goodsTitle",
-      titleUk: field === "goodsTitleUk",
-    }));
-  };
-
-  const handleApplyReplace = () => {
-    setDrafts((current) => withReplaceRule(current, scope, rule, fields));
-    setReplace((current) => ({ ...current, find: "", replace: "" }));
-  };
-
-  const handleSave = async () => {
-    const edits = draftEdits(members, drafts);
-    if (edits.length === 0) {
-      setDrafts(new Map());
-      return;
-    }
-    setIsSaving(true);
-    try {
-      const count = await editClusterProducts(cluster.id, edits);
-      setDrafts(new Map());
-      notify(`Збережено: ${productsLabel(count)}`, "success");
-    } catch {
-      notify("Не вдалося зберегти зміни", "error");
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const handleMove = () => {
     if (!draftCategoryId) return;
@@ -324,7 +219,7 @@ export function CategoryGroupDialog({
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();
-              if (isDirty && !isSaving) void handleSave();
+              if (isDirty) void editor.save();
             }
           }}
         >
@@ -404,40 +299,9 @@ export function CategoryGroupDialog({
                 ) : null}
               </div>
 
-              <ReplaceBar
-                value={replace}
-                onChange={setReplace}
-                affectedCount={affectedCount}
-                scopeLabel={scopeLabel}
-                onApply={handleApplyReplace}
-                onFill={handleFillReplace}
-              />
+              <ReplaceBar {...editor.replaceBarProps} />
 
-              <ProductsTable
-                blocks={colorBlocks}
-                drafts={drafts}
-                preview={preview}
-                selectedIds={selectedIds}
-                onToggle={(id) =>
-                  setSelectedIds((current) => toggleInSet(current, id))
-                }
-                onToggleMany={toggleMany}
-                onChange={(updates) =>
-                  setDrafts((current) => withDraftValues(current, updates))
-                }
-                onRepeat={(product, field) =>
-                  setDrafts((current) =>
-                    withRepeatedEdit(current, product, field, members),
-                  )
-                }
-                onRevert={(product) =>
-                  setDrafts((current) => {
-                    const next = new Map(current);
-                    next.delete(product.id);
-                    return next;
-                  })
-                }
-              />
+              <ProductsTable {...editor.tableProps} />
 
               {links.length > 0 ? (
                 <div className="flex flex-col gap-2 rounded-xl bg-well p-3">
@@ -467,72 +331,35 @@ export function CategoryGroupDialog({
               Категорії зафіксовано — файл уже передано в групування.
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
-              <span className="text-sm text-muted-foreground">
-                {isDirty
-                  ? `Не збережено: ${productsLabel(dirtyCount)}`
-                  : "Змін немає"}
-              </span>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                · Ctrl+Enter — зберегти
-              </span>
-              <div className="ml-auto flex gap-2">
-                <Button
-                  variant="outline"
-                  aria-pressed={Boolean(cluster.reviewed)}
-                  onClick={() => onSetReviewed(!cluster.reviewed)}
-                  disabled={isDirty || isSaving}
-                  title={dirtyHint}
-                >
-                  <HugeiconsIcon
-                    icon={CheckmarkCircle01Icon}
-                    data-icon="inline-start"
-                  />
-                  {cluster.reviewed ? "Зняти «Перевірено»" : "Перевірено"}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setDrafts(new Map())}
-                  disabled={!isDirty || isSaving}
-                >
-                  Скасувати зміни
-                </Button>
-                <Button
-                  onClick={() => void handleSave()}
-                  disabled={!isDirty || isSaving}
-                >
-                  {isSaving ? "Зберігаю…" : "Зберегти"}
-                </Button>
-              </div>
-            </div>
+            <ProductsEditorFooter editor={editor}>
+              <Button
+                variant="outline"
+                aria-pressed={Boolean(cluster.reviewed)}
+                onClick={() => onSetReviewed(!cluster.reviewed)}
+                disabled={isDirty || isSaving}
+                title={dirtyHint}
+              >
+                <HugeiconsIcon
+                  icon={CheckmarkCircle01Icon}
+                  data-icon="inline-start"
+                />
+                {cluster.reviewed ? "Зняти «Перевірено»" : "Перевірено"}
+              </Button>
+            </ProductsEditorFooter>
           )}
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Є незбережені зміни</AlertDialogTitle>
-            <AlertDialogDescription>
-              Змінено {productsLabel(dirtyCount)}. Якщо закрити групу, зміни
-              буде втрачено.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Повернутися</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setConfirmClose(false);
-                setDrafts(new Map());
-                onOpenChange(false);
-              }}
-            >
-              Закрити без збереження
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DiscardChangesDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        dirtyCount={editor.dirtyCount}
+        onDiscard={() => {
+          setConfirmClose(false);
+          editor.discard();
+          onOpenChange(false);
+        }}
+      />
     </>
   );
 }

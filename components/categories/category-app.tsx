@@ -12,7 +12,7 @@ import {
 
 import { AddCategoryDialog } from "@/components/categories/add-category-dialog";
 import { BulkColorDialog } from "@/components/categories/bulk-color-dialog";
-import { BulkRenameDialog } from "@/components/categories/bulk-rename-dialog";
+import { BulkProductsDialog } from "@/components/categories/bulk-products-dialog";
 import { CategoryGroupDialog } from "@/components/categories/category-group-dialog";
 import { LockedBanner } from "@/components/categories/locked-banner";
 import {
@@ -222,7 +222,7 @@ export function CategoryApp() {
   /** Итог загрузки для группировки: переключаемся, когда окно закроется. */
   const groupingImportRef = useRef({ imported: false, suggestions: false });
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
-  const [bulkRenameOpen, setBulkRenameOpen] = useState(false);
+  const [bulkProductsOpen, setBulkProductsOpen] = useState(false);
   const [bulkColorOpen, setBulkColorOpen] = useState(false);
   const selectionBarRef = useBottomBarOffset();
   const [transitionOpen, setTransitionOpen] = useState(false);
@@ -437,6 +437,10 @@ export function CategoryApp() {
   );
   const openedPageSection = openedPage?.section ?? null;
 
+  const selectedClusterIdList = useMemo(
+    () => [...selectedClusterIds],
+    [selectedClusterIds],
+  );
   const selectedClusters = useMemo(
     () =>
       [...selectedClusterIds]
@@ -984,7 +988,7 @@ export function CategoryApp() {
               variant="outline"
               onClick={() => {
                 setBulkTargetId("");
-                setBulkRenameOpen(true);
+                setBulkProductsOpen(true);
               }}
             >
               <HugeiconsIcon icon={Search01Icon} data-icon="inline-start" />
@@ -1009,11 +1013,10 @@ export function CategoryApp() {
         onOpenChange={setBulkColorOpen}
         clusterIds={[...selectedClusterIds]}
       />
-      <BulkRenameDialog
-        open={bulkRenameOpen}
-        onOpenChange={setBulkRenameOpen}
-        clusterIds={[...selectedClusterIds]}
-        products={products}
+      <BulkProductsDialog
+        open={bulkProductsOpen}
+        onOpenChange={setBulkProductsOpen}
+        clusterIds={selectedClusterIdList}
       />
 
       <CategoryGroupDialog

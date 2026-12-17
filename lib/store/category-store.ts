@@ -113,48 +113,6 @@ export interface ClusterCategoryCount {
   count: number;
 }
 
-/** Поле товара, к которому применяется массовая замена. */
-export type BatchReplaceField = "goodsTitle" | "goodsTitleUk" | "color";
-
-/** Одна пара «найти → заменить» для поля товара. */
-export interface BatchReplaceRule {
-  field: BatchReplaceField;
-  find: string;
-  replace: string;
-}
-
-/**
- * Готовит правила к применению. Пустые «найти» пропускаются; null —
- * применять нечего или регулярное выражение некорректно.
- */
-export function compileBatchRules(
-  rules: BatchReplaceRule[],
-  useRegex: boolean,
-): { field: BatchReplaceField; apply: (value: string) => string }[] | null {
-  const compiled: { field: BatchReplaceField; apply: (value: string) => string }[] = [];
-  for (const rule of rules) {
-    if (!rule.find) continue;
-    if (useRegex) {
-      let regex: RegExp;
-      try {
-        regex = new RegExp(rule.find, "g");
-      } catch {
-        return null;
-      }
-      compiled.push({
-        field: rule.field,
-        apply: (value) => value.replace(regex, rule.replace),
-      });
-    } else {
-      compiled.push({
-        field: rule.field,
-        apply: (value) => value.split(rule.find).join(rule.replace),
-      });
-    }
-  }
-  return compiled.length > 0 ? compiled : null;
-}
-
 /** Что именно изменилось в кластере относительно исходного файла. */
 export type ClusterChangeKind = "category" | "title" | "color" | "regrouped";
 
@@ -485,32 +443,17 @@ interface CategoryState {
     categoryTitle: string | null,
   ) => Promise<boolean>;
   /**
-   * Сохраняет ручные правки товаров группы (названия RU/UA, цвет) одной
-   * записью в истории отмены. Возвращает число изменённых товаров.
+   * Сохраняет ручные правки товаров одной или нескольких групп (названия
+   * RU/UA, цвет) одной записью в истории отмены. Возвращает число
+   * изменённых товаров.
    */
-  editClusterProducts: (
-    clusterId: number,
-    edits: ProductEdit[],
-  ) => Promise<number>;
+  editProducts: (clusterIds: number[], edits: ProductEdit[]) => Promise<number>;
   /**
    * Меняет цвет товарам из разных групп: каждому набору — свой цвет.
    * Одна запись в истории отмены. Возвращает число изменённых товаров.
    */
   recolorProducts: (
     changes: { productIds: number[]; color: string | null }[],
-  ) => Promise<number>;
-  /** Массовая замена в названиях и цвете товаров выбранных кластеров. */
-  replaceInClustersBatch: (
-    clusterIds: number[],
-    rules: BatchReplaceRule[],
-    options?: { useRegex?: boolean },
-  ) => Promise<number>;
-  /** Массовая замена подстроки в названиях товаров выбранных кластеров. */
-  renameClustersBatch: (
-    clusterIds: number[],
-    findText: string,
-    replaceText: string,
-    options?: { titleRu?: boolean; titleUk?: boolean; useRegex?: boolean },
   ) => Promise<number>;
   moveClustersToCategory: (
     clusterIds: number[],
@@ -880,16 +823,17 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     return true;
   },
 
-  async editClusterProducts(clusterId, edits) {
+  async editProducts(clusterIds, edits) {
     // Категории зафиксированы, пока есть собранная из них группировка.
     if (get().linkedGroupingId !== null) return 0;
     const state = get();
-    const cluster = state.clusters.get(clusterId);
-    if (!cluster) return 0;
+    const edited = [...new Set(clusterIds)].flatMap(
+      (id) => state.clusters.get(id) ?? [],
+    );
 
-    const members = new Set(cluster.productIds);
+    const members = new Set(edited.flatMap((cluster) => cluster.productIds));
     const nextProducts = new Map(state.products);
-    const updatedProducts: Product[] = [];
+    const updatedIds = new Set<number>();
     for (const edit of edits) {
       if (!members.has(edit.productId)) continue;
       const product = nextProducts.get(edit.productId);
@@ -897,17 +841,18 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
       const updated = applyProductEdit(product, edit);
       if (updated === product) continue;
       nextProducts.set(product.id, updated);
-      updatedProducts.push(updated);
+      updatedIds.add(product.id);
     }
-    if (updatedProducts.length === 0) return 0;
+    if (updatedIds.size === 0) return 0;
 
     // Название группы берётся из первого товара. Если его не меняли
     // вручную, оно идёт за новым названием первого товара.
-    const firstId = sortProductIds(cluster.productIds, state.products)[0];
-    const firstBefore = state.products.get(firstId);
-    const firstAfter = nextProducts.get(firstId);
-    let nextCluster = cluster;
-    if (firstBefore && firstAfter && firstBefore !== firstAfter) {
+    const updatedClusters: CategoryCluster[] = [];
+    for (const cluster of edited) {
+      const firstId = sortProductIds(cluster.productIds, state.products)[0];
+      const firstBefore = state.products.get(firstId);
+      const firstAfter = nextProducts.get(firstId);
+      if (!firstBefore || !firstAfter || firstBefore === firstAfter) continue;
       const title =
         cluster.title === defaultGroupTitle(firstBefore)
           ? defaultGroupTitle(firstAfter)
@@ -917,25 +862,22 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
           ? firstAfter.goodsTitleUk || undefined
           : cluster.titleUk;
       if (title !== cluster.title || titleUk !== cluster.titleUk) {
-        nextCluster = { ...cluster, title, titleUk };
+        updatedClusters.push({ ...cluster, title, titleUk });
       }
     }
 
-    const beforeClusters = state.clusters;
-    const beforeProducts = state.products;
-    await putProducts(updatedProducts);
-    if (nextCluster !== cluster) await putCategoryClusters([nextCluster]);
+    await putProducts([...updatedIds].map((id) => nextProducts.get(id)!));
+    if (updatedClusters.length > 0) await putCategoryClusters(updatedClusters);
 
+    const nextClusters = new Map(state.clusters);
+    for (const cluster of updatedClusters) nextClusters.set(cluster.id, cluster);
     set({
       products: nextProducts,
-      clusters:
-        nextCluster === cluster
-          ? state.clusters
-          : new Map(state.clusters).set(clusterId, nextCluster),
+      clusters: updatedClusters.length > 0 ? nextClusters : state.clusters,
       lastSavedAt: Date.now(),
     });
-    recordUndo(beforeClusters, "Змінено товари групи", beforeProducts);
-    return updatedProducts.length;
+    recordUndo(state.clusters, "Змінено товари", state.products);
+    return updatedIds.size;
   },
 
   async recolorProducts(changes) {
@@ -960,113 +902,6 @@ export const useCategoryStore = create<CategoryState>((set, get) => {
     await putProducts(updatedProducts);
     set({ products: nextProducts, lastSavedAt: Date.now() });
     recordUndo(state.clusters, "Змінено кольори товарів", beforeProducts);
-    return updatedProducts.length;
-  },
-
-  /**
-   * Массовая замена подстроки в названиях товаров выбранных кластерів.
-   *
-   * Для кожного кластера беруться всі його товари, в полях goodsTitle і
-   * goodsTitleUk підрядок `findText` замінюється на `replaceText`.
-   * Якщо `useRegex = true`, `findText` трактується як регулярне вираження.
-   * Кластери позначуються як змінені вручну (manual = true).
-   *
-   * Повертає кількість оновлених товарів.
-   */
-  renameClustersBatch(clusterIds, findText, replaceText, options = {}) {
-    const { titleRu = true, titleUk = true, useRegex = false } = options;
-    const rules: BatchReplaceRule[] = [];
-    if (titleRu) rules.push({ field: "goodsTitle", find: findText, replace: replaceText });
-    if (titleUk) rules.push({ field: "goodsTitleUk", find: findText, replace: replaceText });
-    return get().replaceInClustersBatch(clusterIds, rules, { useRegex });
-  },
-
-  /**
-   * Массовая замена в выбранных кластерах: у каждого поля (название RU,
-   * UA, цвет) своя пара «найти → заменить», всё одной операцией и одной
-   * отменой. Правило меняет только товары, где нашёлся его текст.
-   * Названия групп меняются теми же правилами, что и названия товаров.
-   *
-   * Возвращает количество изменённых товаров.
-   */
-  async replaceInClustersBatch(clusterIds, rules, options = {}) {
-    // Категории зафиксированы, пока есть собранная из них группировка.
-    if (get().linkedGroupingId !== null) return 0;
-    const state = get();
-    const ids = [...new Set(clusterIds)].filter((id) =>
-      state.clusters.has(id),
-    );
-    const replacers = compileBatchRules(rules, options.useRegex ?? false);
-    if (ids.length === 0 || !replacers) return 0;
-    const replaceField = (field: BatchReplaceField, value: string): string =>
-      replacers
-        .filter((rule) => rule.field === field)
-        .reduce((current, rule) => rule.apply(current), value);
-    const hasField = (field: BatchReplaceField) =>
-      replacers.some((rule) => rule.field === field);
-
-    const beforeClusters = state.clusters;
-    const beforeProducts = state.products;
-    const nextClusters = new Map(state.clusters);
-    const nextProducts = new Map(state.products);
-    const updatedProducts: Product[] = [];
-    const updatedClusters: CategoryCluster[] = [];
-
-    for (const clusterId of ids) {
-      const cluster = nextClusters.get(clusterId);
-      if (!cluster) continue;
-
-      let clusterChanged = false;
-      for (const productId of cluster.productIds) {
-        const product = nextProducts.get(productId);
-        if (!product) continue;
-
-        // В правку идут только поля, где замена что-то нашла: иначе
-        // applyProductEdit обрезал бы пробелы и «менял» чужие товары.
-        const changedValue = (field: BatchReplaceField, value: string) => {
-          if (!hasField(field)) return undefined;
-          const next = replaceField(field, value);
-          return next === value ? undefined : next;
-        };
-        const updated = applyProductEdit(product, {
-          productId,
-          goodsTitle: changedValue("goodsTitle", product.goodsTitle),
-          goodsTitleUk: changedValue("goodsTitleUk", product.goodsTitleUk ?? ""),
-          color: changedValue("color", product.color ?? ""),
-        });
-        if (updated === product) continue;
-        nextProducts.set(productId, updated);
-        updatedProducts.push(updated);
-        clusterChanged = true;
-      }
-
-      if (!clusterChanged) continue;
-      const titleUk = cluster.titleUk
-        ? replaceField("goodsTitleUk", cluster.titleUk)
-        : cluster.titleUk;
-      const nextCluster: CategoryCluster = {
-        ...cluster,
-        title: replaceField("goodsTitle", cluster.title).trim() || cluster.title,
-        titleUk,
-        manual: true,
-      };
-      nextClusters.set(clusterId, nextCluster);
-      updatedClusters.push(nextCluster);
-    }
-
-    if (updatedProducts.length === 0) return 0;
-
-    await putProducts(updatedProducts);
-    await putCategoryClusters(updatedClusters);
-
-    set({
-      clusters: nextClusters,
-      products: nextProducts,
-      selectedClusterIds: new Set(),
-      lastSavedAt: Date.now(),
-    });
-
-    recordUndo(beforeClusters, "Масова заміна в назвах і кольорах", beforeProducts);
     return updatedProducts.length;
   },
 

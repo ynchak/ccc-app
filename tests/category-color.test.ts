@@ -31,7 +31,7 @@ test("категории: цвет меняется по блокам, а не �
   const blocks = splitProductsByColor(members);
   assert.ok(blocks.length >= 2, "нужны минимум два цветовых блока");
 
-  const count = await state.editClusterProducts(merged.id, [
+  const count = await state.editProducts([merged.id], [
     ...blocks[0].products.map((p) => ({ productId: p.id, color: "Червоний" })),
     ...blocks[1].products.map((p) => ({ productId: p.id, color: "Зелений" })),
   ]);
@@ -72,7 +72,7 @@ test("категории: товары не из группы не перекр�
   const outsider = b.productIds[0];
   const before = state.products.get(outsider)?.color;
 
-  const count = await state.editClusterProducts(a.id, [
+  const count = await state.editProducts([a.id], [
     { productId: outsider, color: "Фіолетовий" },
   ]);
   assert.equal(count, 0);
