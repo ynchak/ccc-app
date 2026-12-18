@@ -339,7 +339,10 @@ export function CategoryApp() {
       updateView(viewKey, { colorFilter: value, page: 1, groupPages: {} }),
     [updateView, viewKey],
   );
-  const resetFilters = useCallback(
+  const resetColorFilter = useCallback(() => setColorFilter([]), [
+    setColorFilter,
+  ]);
+    const resetFilters = useCallback(
     () =>
       updateView(viewKey, {
         search: "",
@@ -1187,11 +1190,15 @@ export function CategoryApp() {
         open={bulkColorOpen}
         onOpenChange={setBulkColorOpen}
         clusterIds={[...selectedClusterIds]}
+        // Цвета поменяли — прежний фильтр по цвету уже не о том.
+        onSaved={resetColorFilter}
       />
       <BulkProductsDialog
         open={bulkProductsOpen}
         onOpenChange={setBulkProductsOpen}
         clusterIds={selectedClusterIdList}
+        // Цвета поменяли — прежний фильтр по цвету уже не о том.
+        onSaved={resetColorFilter}
       />
 
       <CategoryGroupDialog

@@ -34,10 +34,13 @@ export function BulkColorDialog({
   open,
   onOpenChange,
   clusterIds,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   clusterIds: number[];
+  /** После закрытия окна, если правки сохранили. */
+  onSaved?: () => void;
 }) {
   const clusters = useCategoryStore((state) => state.clusters);
   const products = useCategoryStore((state) => state.products);
@@ -123,6 +126,7 @@ export function BulkColorDialog({
         if (next || !savedRef.current) return;
         savedRef.current = false;
         clearClusterSelection();
+        onSaved?.();
       }}
     >
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
