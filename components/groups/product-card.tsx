@@ -29,6 +29,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ProductImageLightbox } from "@/components/groups/product-image-lightbox";
+import {
+  MISSING_COLOR_LABEL,
+  splitProductsByColor,
+} from "@/lib/category/color-blocks";
 import { PRODUCT_DRAG_TYPE, setDragIds } from "@/lib/dnd";
 import { cardImageUrl } from "@/lib/product-images";
 import {
@@ -190,6 +194,24 @@ export const ProductCard = memo(function ProductCard({
     : gomerLinks.length > 1
       ? `Відкрити в Gomer ${productsLabel(gomerCount)} з ${gomerLinks.length} джерел — кожне в окремій вкладці`
       : `Відкрити в Gomer ${productsLabel(gomerCount)} групи`;
+  // Цвета группы: если их несколько, у цвета карточки пометка «+N».
+  const groupColors = useMemo(
+    () =>
+      groupProducts && groupProducts.length > 1
+        ? splitProductsByColor([...groupProducts])
+        : [],
+    [groupProducts],
+  );
+  const otherColors = Math.max(0, groupColors.length - 1);
+  const colorLabel = product.color || (otherColors > 0 ? MISSING_COLOR_LABEL : "");
+  const colorTitle =
+    otherColors > 0
+      ? `Кольори групи:\n${groupColors
+          .map((block) => `${block.label} — ${block.products.length}`)
+          .join("\n")}`
+      : product.colorSource === "suggested"
+        ? `Колір: ${product.color} (запропоновано)`
+        : `Колір: ${product.color}`;
   const rozetkaUrl = rozetkaProductUrl(product.goodsId);
   const price = product.goodsPrice?.trim()
     ? formatPriceUah(product.goodsPrice)
@@ -618,7 +640,7 @@ export const ProductCard = memo(function ProductCard({
         ) : null}
 
         {/* Признаки варианта одной строкой: «S · 170 · Белый». */}
-        {product.size || product.height || product.color ? (
+        {product.size || product.height || colorLabel ? (
           <DotList className="text-foreground">
             {product.size ? (
               <DotItem title={`Розмір: ${product.size}`}>
@@ -630,15 +652,16 @@ export const ProductCard = memo(function ProductCard({
                 <span className="truncate">{product.height}</span>
               </DotItem>
             ) : null}
-            {product.color ? (
-              <DotItem
-                title={
-                  product.colorSource === "suggested"
-                    ? `Колір: ${product.color} (запропоновано)`
-                    : `Колір: ${product.color}`
-                }
-              >
-                <span className="truncate">{product.color}</span>
+            {colorLabel ? (
+              <DotItem title={colorTitle}>
+                <span
+                  className={cn(
+                    "truncate",
+                    !product.color && "text-muted-foreground italic",
+                  )}
+                >
+                  {colorLabel}
+                </span>
                 {product.colorSource === "suggested" ? (
                   <Badge
                     variant="secondary"
@@ -646,6 +669,14 @@ export const ProductCard = memo(function ProductCard({
                     title="Колір запропоновано сервісом"
                   >
                     ШІ
+                  </Badge>
+                ) : null}
+                {otherColors > 0 ? (
+                  <Badge
+                    variant="secondary"
+                    className="h-4 shrink-0 px-1.5 text-[11px] font-semibold tabular-nums"
+                  >
+                    +{otherColors}
                   </Badge>
                 ) : null}
               </DotItem>
