@@ -514,6 +514,38 @@ export function CategoryApp() {
     changeFilter,
   ]);
 
+  /**
+   * Цвет больше не встречается в группах под фильтром состояния (например,
+   * последнюю обработали) — сбрасываем фильтр цвета. Поиск не учитываем,
+   * чтобы цвет не слетал, пока печатают запрос.
+   */
+  const hasColorFilter = colorFilter.size > 0;
+  const colorFilterEmpty = useMemo(() => {
+    if (!hasColorFilter || isLoading || products.size === 0) return false;
+    const scopeId = openedCategoryPageId ?? categoryFilter;
+    const scope =
+      scopeId === null
+        ? sections
+        : sections.filter((section) => section.id === scopeId);
+    return !scope.some((section) =>
+      filterByChange(section.clusters, changeFilter, products).some(
+        (cluster) => matchesClusterFilter(cluster, "", colorFilter, products),
+      ),
+    );
+  }, [
+    hasColorFilter,
+    isLoading,
+    openedCategoryPageId,
+    categoryFilter,
+    sections,
+    changeFilter,
+    colorFilter,
+    products,
+  ]);
+  useEffect(() => {
+    if (colorFilterEmpty) setColorFilter([]);
+  }, [colorFilterEmpty, setColorFilter]);
+
   const categoryPage = useMemo(
     () => paginate(filteredSections, page, pageSize),
     [filteredSections, page, pageSize],
