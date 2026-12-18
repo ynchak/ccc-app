@@ -485,7 +485,10 @@ export function CategoryApp() {
     colorFilter,
   ]);
 
-  /** Цвета среди найденного поиском — в открытой или выбранной категории. */
+  /**
+   * Цвета среди найденного поиском и фильтром состояния — в открытой или
+   * выбранной категории.
+   */
   const colors = useMemo(() => {
     const scopeId = openedCategoryPageId ?? categoryFilter;
     const scope =
@@ -495,14 +498,21 @@ export function CategoryApp() {
     return colorOptions(
       scope.flatMap((section) => {
         const groupQuery = sectionQuery(section, query);
-        return section.clusters.map((cluster) => ({
-          cluster,
-          query: groupQuery,
-        }));
+        // Только цвета групп, оставшихся под фильтром состояния.
+        return filterByChange(section.clusters, changeFilter, products).map(
+          (cluster) => ({ cluster, query: groupQuery }),
+        );
       }),
       products,
     );
-  }, [openedCategoryPageId, categoryFilter, sections, query, products]);
+  }, [
+    openedCategoryPageId,
+    categoryFilter,
+    sections,
+    query,
+    products,
+    changeFilter,
+  ]);
 
   const categoryPage = useMemo(
     () => paginate(filteredSections, page, pageSize),

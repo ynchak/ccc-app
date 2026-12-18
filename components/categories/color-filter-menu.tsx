@@ -4,16 +4,15 @@ import { useState } from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { PaintBoardIcon } from "@hugeicons/core-free-icons";
 
-import { ToolbarMenuButton } from "@/components/groups/group-toolbar";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { MenuCheck, ToolbarMenuButton } from "@/components/groups/group-toolbar";
 import { SearchField } from "@/components/ui/search-field";
 import { MISSING_COLOR_LABEL } from "@/lib/category/color-blocks";
 import type { ColorOption } from "@/lib/category/color-filter";
+import { cn } from "@/lib/utils";
 
 /**
- * Фильтр по цвету. Можно отметить несколько: один цвет в файле часто
- * записан по-разному («Черный», «Чёрный», «Чорний»).
+ * Фильтр по цвету: выбирается один цвет, как в обычном селекте. Поиск —
+ * потому что цветов в файле бывают сотни.
  */
 export function ColorFilterMenu({
   options,
@@ -24,9 +23,10 @@ export function ColorFilterMenu({
   value: readonly string[];
   onChange: (value: string[]) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  // Выбранный цвет виден, даже если под текущий поиск его нет.
+  // Выбранный цвет виден, даже если под текущий фильтр его нет.
   const known = new Set(options.map((option) => option.key));
   const all = [
     ...value
@@ -41,12 +41,11 @@ export function ColorFilterMenu({
       )
     : all;
 
-  const toggle = (key: string) =>
-    onChange(
-      value.includes(key)
-        ? value.filter((item) => item !== key)
-        : [...value, key],
-    );
+  const pick = (next: string[]) => {
+    onChange(next);
+    setOpen(false);
+    setQuery("");
+  };
 
   const label =
     value.length === 0
@@ -55,10 +54,15 @@ export function ColorFilterMenu({
         ? (all.find((option) => option.key === value[0])?.label ?? value[0])
         : `Кольори: ${value.length}`;
 
+  const itemClass =
+    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent";
+
   return (
     <PopoverPrimitive.Root
-      onOpenChange={(open) => {
-        if (!open) setQuery("");
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
       }}
     >
       <PopoverPrimitive.Trigger
@@ -87,24 +91,36 @@ export function ColorFilterMenu({
               aria-label="Знайти колір"
             />
             <div className="flex max-h-72 flex-col overflow-y-auto">
+              {needle ? null : (
+                <button
+                  type="button"
+                  className={itemClass}
+                  onClick={() => pick([])}
+                >
+                  <MenuCheck checked={value.length === 0} />
+                  <span className="min-w-0 flex-1 truncate">Усі кольори</span>
+                </button>
+              )}
               {filtered.length === 0 ? (
                 <p className="px-2 py-3 text-center text-xs text-muted-foreground">
                   Кольорів не знайдено
                 </p>
               ) : (
                 filtered.map((option) => (
-                  <label
+                  <button
+                    type="button"
                     key={option.key || "no-color"}
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+                    className={itemClass}
+                    onClick={() => pick([option.key])}
                   >
-                    <Checkbox
-                      checked={value.includes(option.key)}
-                      onCheckedChange={() => toggle(option.key)}
+                    <MenuCheck
+                      checked={value.length === 1 && value[0] === option.key}
                     />
                     <span
-                      className={`min-w-0 flex-1 truncate ${
-                        option.key ? "" : "text-muted-foreground italic"
-                      }`}
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        !option.key && "text-muted-foreground italic",
+                      )}
                       title={option.label}
                     >
                       {option.label}
@@ -112,15 +128,10 @@ export function ColorFilterMenu({
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                       {option.count}
                     </span>
-                  </label>
+                  </button>
                 ))
               )}
             </div>
-            {value.length > 0 ? (
-              <Button variant="ghost" size="sm" onClick={() => onChange([])}>
-                Усі кольори
-              </Button>
-            ) : null}
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>
       </PopoverPrimitive.Portal>
