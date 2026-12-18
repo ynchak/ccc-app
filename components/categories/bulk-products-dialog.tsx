@@ -38,13 +38,10 @@ export function BulkProductsDialog({
   open,
   onOpenChange,
   clusterIds,
-  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   clusterIds: number[];
-  /** После закрытия окна, если правки сохранили. */
-  onSaved?: () => void;
 }) {
   const clusters = useCategoryStore((state) => state.clusters);
   const products = useCategoryStore((state) => state.products);
@@ -107,10 +104,7 @@ export function BulkProductsDialog({
     setPage(1);
     // Правки сохранены — с этими группами закончили. Пока окно открыто,
     // выбор нужен: в нём продолжают править те же товары.
-    if (savedRef.current) {
-      clearClusterSelection();
-      onSaved?.();
-    }
+    if (savedRef.current) clearClusterSelection();
     savedRef.current = false;
   };
 

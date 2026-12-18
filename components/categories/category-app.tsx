@@ -339,10 +339,7 @@ export function CategoryApp() {
       updateView(viewKey, { colorFilter: value, page: 1, groupPages: {} }),
     [updateView, viewKey],
   );
-  const resetColorFilter = useCallback(() => setColorFilter([]), [
-    setColorFilter,
-  ]);
-    const resetFilters = useCallback(
+  const resetFilters = useCallback(
     () =>
       updateView(viewKey, {
         search: "",
@@ -518,33 +515,16 @@ export function CategoryApp() {
   ]);
 
   /**
-   * Цвет больше не встречается в группах под фильтром состояния (например,
-   * последнюю обработали) — сбрасываем фильтр цвета. Поиск не учитываем,
-   * чтобы цвет не слетал, пока печатают запрос.
+   * На экране не осталось ни одной группы выбранного цвета (например,
+   * последние исправили или обработали) — сбрасываем фильтр цвета.
    */
-  const hasColorFilter = colorFilter.size > 0;
-  const colorFilterEmpty = useMemo(() => {
-    if (!hasColorFilter || isLoading || products.size === 0) return false;
-    const scopeId = openedCategoryPageId ?? categoryFilter;
-    const scope =
-      scopeId === null
-        ? sections
-        : sections.filter((section) => section.id === scopeId);
-    return !scope.some((section) =>
-      filterByChange(section.clusters, changeFilter, products).some(
-        (cluster) => matchesClusterFilter(cluster, "", colorFilter, products),
-      ),
-    );
-  }, [
-    hasColorFilter,
-    isLoading,
-    openedCategoryPageId,
-    categoryFilter,
-    sections,
-    changeFilter,
-    colorFilter,
-    products,
-  ]);
+  const colorFilterEmpty =
+    colorFilter.size > 0 &&
+    !isLoading &&
+    products.size > 0 &&
+    (openedPage
+      ? openedPage.section.clusters.length === 0
+      : filteredSections.length === 0);
   useEffect(() => {
     if (colorFilterEmpty) setColorFilter([]);
   }, [colorFilterEmpty, setColorFilter]);
@@ -1190,15 +1170,11 @@ export function CategoryApp() {
         open={bulkColorOpen}
         onOpenChange={setBulkColorOpen}
         clusterIds={[...selectedClusterIds]}
-        // Цвета поменяли — прежний фильтр по цвету уже не о том.
-        onSaved={resetColorFilter}
       />
       <BulkProductsDialog
         open={bulkProductsOpen}
         onOpenChange={setBulkProductsOpen}
         clusterIds={selectedClusterIdList}
-        // Цвета поменяли — прежний фильтр по цвету уже не о том.
-        onSaved={resetColorFilter}
       />
 
       <CategoryGroupDialog
