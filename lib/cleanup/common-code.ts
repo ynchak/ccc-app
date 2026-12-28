@@ -83,6 +83,11 @@ function codePrefix(parts: string[], length: number): string {
   return meaningful ? prefix : "";
 }
 
+/** Достаточно ли кода, чтобы узнать модель: «like20672», но не «2в1». */
+function identifiesModel(code: string): boolean {
+  return (code.match(/\d/g)?.length ?? 0) >= 3;
+}
+
 /** Подпись или тире перед удалённым кодом: «арт.», «код:», «-». */
 function isDanglingLabel(raw: string): boolean {
   const { core } = parseToken(raw);
@@ -95,6 +100,11 @@ function isDanglingLabel(raw: string): boolean {
  * Код меняется, только если у каждого товара есть на его месте свой код
  * (в скобках или без, как в названии). Если у кого-то кода нет, продавцы
  * пишут названия по-разному и сравнивать не с чем — код остаётся.
+ *
+ * Код без общей части удаляется, только если в названии остаётся другой,
+ * общий для группы. Иначе это единственный номер: некоторые продавцы вместо
+ * артикула пишут число, которое растёт от товара к товару. Тогда остаётся
+ * номер первого товара.
  */
 export function keepCommonCodes(title: string, productTitles: string[]): string {
   if (productTitles.length < 2) return title;
@@ -119,12 +129,18 @@ export function keepCommonCodes(title: string, productTitles: string[]): string 
       })),
   );
 
-  const result: string[] = [];
-  let changed = false;
+  /** Что остаётся от слова: само слово, общая часть или ничего (null). */
+  const parsed: Array<{ raw: string; next: string | null }> = [];
+  let hasCommonCode = false;
   for (const raw of tokenizeTitle(title)) {
     const token = parseToken(raw);
-    if (!isCode(token) || isShared(token)) {
-      result.push(raw);
+    if (!isCode(token)) {
+      parsed.push({ raw, next: raw });
+      continue;
+    }
+    if (isShared(token)) {
+      hasCommonCode ||= identifiesModel(token.core);
+      parsed.push({ raw, next: raw });
       continue;
     }
 
@@ -141,19 +157,33 @@ export function keepCommonCodes(title: string, productTitles: string[]): string 
       }
       length = Math.min(length, Math.max(...matches));
     }
-    if (!comparable || length === parts.length) {
-      result.push(raw);
+    if (!comparable) {
+      parsed.push({ raw, next: raw });
       continue;
     }
 
-    changed = true;
     const prefix = codePrefix(parts, length);
-    if (prefix) {
-      result.push(`${token.before}${prefix}${token.after}`);
-    } else {
-      while (result.length > 0 && isDanglingLabel(result[result.length - 1])) {
-        result.pop();
-      }
+    if (prefix) hasCommonCode ||= identifiesModel(prefix);
+    parsed.push({
+      raw,
+      next: prefix ? `${token.before}${prefix}${token.after}` : null,
+    });
+  }
+
+  const result: string[] = [];
+  let changed = false;
+  for (const { raw, next } of parsed) {
+    if (next === raw || (next === null && !hasCommonCode)) {
+      result.push(raw);
+      continue;
+    }
+    changed = true;
+    if (next !== null) {
+      result.push(next);
+      continue;
+    }
+    while (result.length > 0 && isDanglingLabel(result[result.length - 1])) {
+      result.pop();
     }
   }
 

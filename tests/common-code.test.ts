@@ -64,12 +64,30 @@ test("размер, приклеенный к коду, отрезается; п
     "Сукня HDSYR839",
   );
   assert.equal(
-    keepCommonCodes("Сукня Issa (арт. 1234567)", [
-      "Сукня Issa (арт. 1234567)",
-      "Сукня Issa (арт. 7654321)",
+    keepCommonCodes("Сукня Issa is555 (арт. 1234567)", [
+      "Сукня Issa is555 (арт. 1234567)",
+      "Сукня Issa is555 (арт. 7654321)",
     ]),
-    "Сукня Issa",
+    "Сукня Issa is555",
   );
+});
+
+test("единственный номер, растущий от товара к товару, остаётся от первого", () => {
+  for (const code of [
+    (n: number) => `like${20671 + n}`,
+    (n: number) => `(like${20671 + n * 5})`,
+    (n: number) => `${1234566 + n}`,
+    (n: number) => `(${1000 + n})`,
+    (n: number) => `(арт. ${1234566 + n})`,
+    // «2в1» общий, но модель по нему не узнать.
+    (n: number) => `2в1 ${1234566 + n}`,
+  ]) {
+    const titles = [1, 2, 3].map((n) => `Сукня Issa ${code(n)}`);
+    assert.equal(keepCommonCodes(titles[0], titles), titles[0]);
+  }
+  // Порядковый номер отделён от общего артикула — удаляется.
+  const titles = [1, 2, 3].map((n) => `Сукня nenka3903-${n} (${1000 + n})`);
+  assert.equal(keepCommonCodes(titles[0], titles), "Сукня nenka3903");
 });
 
 test("короткие числа и размеры в названии не трогаем", () => {
@@ -112,18 +130,18 @@ function fixture(titles: string[][], groupTitles: string[]) {
 test("разные группы не получают одинаковое название", () => {
   const { products, groups } = fixture(
     [
-      ["Костюм (ab123)", "Костюм (ab456)"],
-      ["Костюм (xy123)", "Костюм (xy456)"],
-      ["Жакет (q111)", "Жакет (w222)"],
+      ["Костюм k500 (ab123)", "Костюм k500 (ab456)"],
+      ["Костюм k500 (xy123)", "Костюм k500 (xy456)"],
+      ["Жакет k500 (q111)", "Жакет k500 (w222)"],
     ],
-    ["Костюм (ab123)", "Костюм (xy123)", "Жакет (q111)"],
+    ["Костюм k500 (ab123)", "Костюм k500 (xy123)", "Жакет k500 (q111)"],
   );
   assert.equal(applyCommonCodes(groups, products), 1);
   assert.deepEqual(
     [...groups.values()].map((group) => group.title),
-    ["Костюм (ab123)", "Костюм (xy123)", "Жакет"],
+    ["Костюм k500 (ab123)", "Костюм k500 (xy123)", "Жакет k500"],
   );
-  assert.equal(groups.get(3)?.titleKey, "жакет");
+  assert.equal(groups.get(3)?.titleKey, "жакет k500");
 });
 
 test("название, заданное вручную, не меняется", () => {
