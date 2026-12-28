@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyCommonCodes, keepCommonCodes } from "@/lib/cleanup/common-code";
+import {
+  applyCommonCodes,
+  keepCommonCodes,
+  stripCodeSizes,
+} from "@/lib/cleanup/common-code";
 import type { Group, Product } from "@/lib/types";
 
 const SUIT =
@@ -148,4 +152,53 @@ test("название, заданное вручную, не меняется",
   const { products, groups } = fixture([jacketTitles], [jacketTitles[0]]);
   groups.set(1, { ...groups.get(1)!, titleSource: "manual" });
   assert.equal(applyCommonCodes(groups, products), 0);
+});
+
+test("размер в конце кода убирается без сравнения с другими товарами", () => {
+  const cases: Array<[string, Array<[string, string | null]>, string]> = [
+    // Один товар: с полем размера, без него и с размером в самом названии.
+    ["Костюм abc-12-S", [["Костюм abc-12-S", "S"]], "Костюм abc-12"],
+    ["Костюм abc-12-S", [["Костюм abc-12-S", null]], "Костюм abc-12"],
+    ["Костюм abc-12-XXL", [["Костюм 2XL abc-12-XXL", null]], "Костюм abc-12"],
+    ["Костюм abc-12-S/M", [["Костюм abc-12-S/M", "S/M"]], "Костюм abc-12"],
+    ["Жакет (nk3797-S)", [["Жакет 42 (nk3797-S)", "42"]], "Жакет (nk3797)"],
+    ["Жакет nk3797-42", [["Жакет nk3797-42", "42"]], "Жакет nk3797"],
+    ["Сукня HD839S", [["Сукня HD839S", "S"]], "Сукня HD839"],
+    // Один размер, разные цвета.
+    [
+      "Костюм abc-12-S",
+      [["Костюм S Чорний abc-12-S", "S"], ["Костюм S Білий abc-12-S", "S"]],
+      "Костюм abc-12",
+    ],
+    // Растущий номер первого товара.
+    [
+      "Костюм like20672-S",
+      [["Костюм like20672-S", "S"], ["Костюм like20673-M", "M"]],
+      "Костюм like20672",
+    ],
+    // Не размер: код общий для разных размеров, другой размер, номер.
+    [
+      "Костюм abc-12-S",
+      [["Костюм S abc-12-S", "S"], ["Костюм M abc-12-S", "M"]],
+      "Костюм abc-12-S",
+    ],
+    ["Костюм abc-12-S", [["Костюм abc-12-S", "XL"]], "Костюм abc-12-S"],
+    ["Костюм abc-12-46", [["Костюм abc-12-46", "42"]], "Костюм abc-12-46"],
+    ["Сукня HD839S", [["Сукня HD839S", null]], "Сукня HD839S"],
+  ];
+  for (const [title, products, expected] of cases) {
+    assert.equal(
+      stripCodeSizes(
+        title,
+        products.map(([goodsTitle, size]) => ({ goodsTitle, size })),
+      ),
+      expected,
+    );
+  }
+});
+
+test("группа из одного товара: размер уходит из названия группы", () => {
+  const { products, groups } = fixture([["Костюм abc-12-S"]], ["Костюм abc-12-S"]);
+  assert.equal(applyCommonCodes(groups, products), 1);
+  assert.equal(groups.get(1)?.title, "Костюм abc-12");
 });

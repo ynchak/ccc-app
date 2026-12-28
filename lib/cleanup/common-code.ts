@@ -193,8 +193,117 @@ export function keepCommonCodes(title: string, productTitles: string[]): string 
   return /\p{L}{2,}/u.test(next) ? next : title;
 }
 
+const LETTER_SIZE_RE = /^(\d{0,2})(x{0,4})([sml])$/;
+
+/** Буквенный размер в одном виде: «XXL» и «2XL», кириллица и латиница. */
+function letterSize(value: string): string | null {
+  const latin = value
+    .toLowerCase()
+    .replace(/х/g, "x")
+    .replace(/с/g, "s")
+    .replace(/м/g, "m");
+  const match = LETTER_SIZE_RE.exec(latin);
+  if (!match) return null;
+  const [, digits, xs, letter] = match;
+  if (digits && !xs) return null;
+  const count = digits ? Number(digits) : xs.length;
+  return `${count || ""}${count ? "x" : ""}${letter}`;
+}
+
+/** Товар глазами проверки размера: его коды и известные размеры. */
+interface SizedProduct {
+  codes: Set<string>;
+  sizes: Set<string>;
+  hasLetterSize: boolean;
+}
+
+function sizedProduct(product: Pick<Product, "goodsTitle" | "size">): SizedProduct {
+  const tokens = tokenizeTitle(unescapeTitle(product.goodsTitle)).map(parseToken);
+  const sizes = new Set<string>();
+  let hasLetterSize = false;
+  const add = (value: string, numeric: boolean) => {
+    const letter = letterSize(value);
+    if (letter) hasLetterSize = true;
+    if (letter) sizes.add(letter);
+    else if (numeric && /^\d{2,3}$/.test(value)) sizes.add(value);
+  };
+  for (const part of (product.size ?? "").split(/[^\p{L}\d]+/u)) add(part, true);
+  // Числа в названии бывают и номером модели, поэтому только буквы.
+  for (const token of tokens) {
+    for (const part of token.core.split("/")) add(part, false);
+  }
+  return {
+    codes: new Set(tokens.filter(isCode).map((token) => token.core.toLowerCase())),
+    sizes,
+    hasLetterSize,
+  };
+}
+
+/** Действительно ли окончание кода — размер товаров, у которых этот код. */
+function isOwnersSize(suffix: string, owners: SizedProduct[]): boolean {
+  const letter = letterSize(suffix);
+  const size = letter ?? suffix;
+  if (owners.every((owner) => owner.sizes.has(size))) return true;
+  // «42 … (nenka3797-S)»: размер товара числовой, а в коде буквенный.
+  // Если код общий для разных размеров, буква — часть модели.
+  if (!letter || owners.some((owner) => owner.hasLetterSize)) return false;
+  const keys = new Set(owners.map((owner) => [...owner.sizes].sort().join()));
+  return owners.length === 1 || (keys.size === 1 && !keys.has(""));
+}
+
+function stripCodeSize(core: string, owners: SizedProduct[]): string {
+  let code = core;
+  for (;;) {
+    const separated = /^(.*[\p{L}\d])[-–—_/.]+([\p{L}\d]+)$/u.exec(code);
+    const glued = /^(.*\d)([xх]{0,4}[smlсм])$/iu.exec(code);
+    let next: string | null = null;
+    if (
+      separated &&
+      (letterSize(separated[2]) || /^\d{2,3}$/.test(separated[2])) &&
+      isOwnersSize(separated[2], owners)
+    ) {
+      next = separated[1];
+    } else if (
+      glued &&
+      // Без разделителя верим только известному размеру товара.
+      owners.every((owner) => owner.sizes.has(letterSize(glued[2]) ?? ""))
+    ) {
+      next = glued[1];
+    }
+    if (!next || !/\d/.test(next) || next.replace(/[^\p{L}\d]/gu, "").length < 3) {
+      return code;
+    }
+    code = next;
+  }
+}
+
 /**
- * Применяет `keepCommonCodes` к группам (всем или только `ids`), кроме
+ * Убирает размер из конца кодов: «abc-12-S» → «abc-12». Нужен там, где
+ * сравнение товаров не помогает: в группе один товар, все товары одного
+ * размера или в названии остался код первого товара.
+ */
+export function stripCodeSizes(
+  title: string,
+  products: Array<Pick<Product, "goodsTitle" | "size">>,
+): string {
+  const sized = products.map(sizedProduct);
+  let changed = false;
+  const tokens = tokenizeTitle(title).map((raw) => {
+    const token = parseToken(raw);
+    if (!isCode(token)) return raw;
+    const key = token.core.toLowerCase();
+    const owners = sized.filter((product) => product.codes.has(key));
+    if (owners.length === 0) return raw;
+    const code = stripCodeSize(token.core, owners);
+    if (code === token.core) return raw;
+    changed = true;
+    return `${token.before}${code}${token.after}`;
+  });
+  return changed ? normalizeTitleAfterLlm(tokens.join(" ")) : title;
+}
+
+/**
+ * Применяет `keepCommonCodes` и `stripCodeSizes` к группам (всем или только `ids`), кроме
  * названных вручную. `groups` изменяется. Возвращает число изменённых.
  *
  * Вызывается после всех слияний: код мог быть единственным отличием разных
@@ -210,11 +319,15 @@ export function applyCommonCodes(
   for (const id of ids) {
     const group = groups.get(id);
     if (!group || group.titleSource === "manual") continue;
-    const title = keepCommonCodes(
-      group.title,
-      group.productIds.flatMap(
-        (productId) => products.get(productId)?.goodsTitle ?? [],
+    const members = group.productIds.flatMap(
+      (productId) => products.get(productId) ?? [],
+    );
+    const title = stripCodeSizes(
+      keepCommonCodes(
+        group.title,
+        members.map((product) => product.goodsTitle),
       ),
+      members,
     );
     if (title === group.title) continue;
     proposals.push({ group, title, titleKey: normalizeTitle(title) });
