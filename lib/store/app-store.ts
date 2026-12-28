@@ -37,6 +37,7 @@ import { LlmNotConfiguredError, fetchCleanupStatus } from "@/lib/llm/client";
 import { applySuggestedColors } from "@/lib/llm/color-suggestions";
 import { MAX_AI_CLEANUP_RUNS } from "@/lib/ai-limits";
 import { applyCleanedTitles, mergeIdenticalTitles } from "@/lib/cleanup/apply";
+import { applyCommonCodes } from "@/lib/cleanup/common-code";
 import type { CostMeter } from "@/lib/cleanup/cost";
 import { runJevStage } from "@/lib/cleanup/jev";
 import {
@@ -534,6 +535,19 @@ function refreshDerivedTitles(
     if (title === group.title && titleKey === group.titleKey) continue;
     groups.set(id, { ...group, title, titleKey });
   }
+}
+
+/**
+ * После добавления товаров оставляет в очищенном названии только общую
+ * часть артикулов. Исходные и заданные вручную названия не трогаем.
+ */
+function refreshCommonCodes(
+  groups: Map<number, Group>,
+  products: Map<number, Product>,
+  groupId: number,
+): void {
+  if (groups.get(groupId)?.titleSource !== "llm") return;
+  applyCommonCodes(groups, products, [groupId]);
 }
 
 /** Помечает группы как изменённые вручную. */
@@ -1284,6 +1298,7 @@ export const useAppStore = create<AppState>()(
       const next = new Map(state.groups);
       next.set(targetId, { ...target, manual: true, productIds });
       for (const source of sources) next.delete(source.id);
+      refreshCommonCodes(next, state.products, targetId);
 
       await commit(
         state.groups,
@@ -1338,6 +1353,7 @@ export const useAppStore = create<AppState>()(
 
       dropEmptiedGroups(next, state.groups, toGroupId);
       refreshDerivedTitles(next, state.products, new Set([toGroupId]));
+      refreshCommonCodes(next, state.products, toGroupId);
       await commit(state.groups, next, "Товари переміщено");
       return true;
     },
@@ -1604,7 +1620,25 @@ export const useAppStore = create<AppState>()(
           suggestions = applied.suggestions;
         }
 
-        if (cleanedCount > 0 || merged > 0 || codeMerged > 0 || modelMerged > 0) {
+        // 6. Состав групп окончательный: в названии остаётся только общая
+        // часть артикулов. Не раньше, иначе разные модели могли бы совпасть.
+        const codesTrimmed = applyCommonCodes(
+          next,
+          state.products,
+          // Без ответа LLM в названии остались цвет и размер — не трогаем,
+          // чтобы оно не выглядело очищенным.
+          candidates
+            .map((group) => group.id)
+            .filter((id) => cleaned.results.has(String(id))),
+        );
+
+        if (
+          cleanedCount > 0 ||
+          merged > 0 ||
+          codeMerged > 0 ||
+          modelMerged > 0 ||
+          codesTrimmed > 0
+        ) {
           await commit(
             state.groups,
             next,

@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { applyCommonCodes, keepCommonCodes } from "@/lib/cleanup/common-code";
+import type { Group, Product } from "@/lib/types";
+
+const SUIT =
+  "Жіночий теплий домашній костюм із махри з капюшоном (кофта + штани) Uaclothes";
+const JACKET = "Жіночий подовжений жакет на запах з камінцями Nenka";
+
+const suitTitles = ["L", "M", "XL"].flatMap((size, s) =>
+  ["Бежевий", "Коричневий", "Чорний", "Графітовий"].map(
+    (color, c) =>
+      `${SUIT} ${size} ${color} like20672 (like4022${c}-2067${c + 1}135${s + 2})`,
+  ),
+);
+const jacketTitles = ["Чорний", "Серый"].flatMap((color, c) =>
+  ["S", "M", "L", "XL"].map(
+    (size, s) =>
+      `${JACKET} ${42 + s * 2} ${color} nenka3903-c0${c + 1} (nenka3797-${size})`,
+  ),
+);
+
+test("код варианта в скобках без общей части удаляется", () => {
+  assert.equal(
+    keepCommonCodes(`${SUIT} like20672 (like40223-206741352)`, suitTitles),
+    `${SUIT} like20672`,
+  );
+});
+
+test("от кода остаётся общая часть, скобки сохраняются", () => {
+  const expected = `${JACKET} nenka3903 (nenka3797)`;
+  for (const title of [
+    `${JACKET} nenka3903-c01 (nenka3797-S)`,
+    `${JACKET} nenka3903-c01 (nenka3797)`,
+    expected,
+  ]) {
+    assert.equal(keepCommonCodes(title, jacketTitles), expected);
+  }
+});
+
+test("общий код и группа из одного товара не меняются", () => {
+  const title = "Костюм abc-12-S";
+  assert.equal(keepCommonCodes(title, ["Костюм abc-12-S"]), title);
+  assert.equal(
+    keepCommonCodes("Костюм abc-12", ["Костюм S abc-12", "Костюм M abc-12"]),
+    "Костюм abc-12",
+  );
+});
+
+test("код остаётся, если у какого-то товара сравнивать не с чем", () => {
+  const title = "Костюм Nike (abc123-1)";
+  assert.equal(
+    keepCommonCodes(title, [title, "Костюм Nike 42", "Костюм Nike (abc123-2)"]),
+    title,
+  );
+  // Размер в скобках — не артикул.
+  assert.equal(keepCommonCodes(title, [title, "Костюм Nike 50 (XL)"]), title);
+});
+
+test("размер, приклеенный к коду, отрезается; подпись без кода удаляется", () => {
+  assert.equal(
+    keepCommonCodes("Сукня HDSYR839S", ["Сукня HDSYR839S", "Сукня HDSYR839M"]),
+    "Сукня HDSYR839",
+  );
+  assert.equal(
+    keepCommonCodes("Сукня Issa (арт. 1234567)", [
+      "Сукня Issa (арт. 1234567)",
+      "Сукня Issa (арт. 7654321)",
+    ]),
+    "Сукня Issa",
+  );
+});
+
+test("короткие числа и размеры в названии не трогаем", () => {
+  for (const [title, other] of [
+    ["Костюм 497", "Костюм 498"],
+    ["Костюм 4XL/5XL", "Костюм 2XL/3XL"],
+    ["Костюм 110-116", "Костюм 122-128"],
+  ]) {
+    assert.equal(keepCommonCodes(title, [title, other]), title);
+  }
+});
+
+test("название из одного кода не остаётся пустым", () => {
+  assert.equal(keepCommonCodes("ab123", ["ab123", "ab456"]), "ab123");
+});
+
+function fixture(titles: string[][], groupTitles: string[]) {
+  const products = new Map<number, Product>();
+  const groups = new Map<number, Group>();
+  titles.forEach((list, index) => {
+    const productIds = list.map((goodsTitle) => {
+      const id = products.size + 1;
+      products.set(id, { id, goodsTitle, order: id } as Product);
+      return id;
+    });
+    const title = groupTitles[index];
+    groups.set(index + 1, {
+      id: index + 1,
+      number: index + 1,
+      title,
+      titleKey: title.toLowerCase(),
+      titleSource: "llm",
+      categoryId: "1",
+      productIds,
+    } as Group);
+  });
+  return { products, groups };
+}
+
+test("разные группы не получают одинаковое название", () => {
+  const { products, groups } = fixture(
+    [
+      ["Костюм (ab123)", "Костюм (ab456)"],
+      ["Костюм (xy123)", "Костюм (xy456)"],
+      ["Жакет (q111)", "Жакет (w222)"],
+    ],
+    ["Костюм (ab123)", "Костюм (xy123)", "Жакет (q111)"],
+  );
+  assert.equal(applyCommonCodes(groups, products), 1);
+  assert.deepEqual(
+    [...groups.values()].map((group) => group.title),
+    ["Костюм (ab123)", "Костюм (xy123)", "Жакет"],
+  );
+  assert.equal(groups.get(3)?.titleKey, "жакет");
+});
+
+test("название, заданное вручную, не меняется", () => {
+  const { products, groups } = fixture([jacketTitles], [jacketTitles[0]]);
+  groups.set(1, { ...groups.get(1)!, titleSource: "manual" });
+  assert.equal(applyCommonCodes(groups, products), 0);
+});

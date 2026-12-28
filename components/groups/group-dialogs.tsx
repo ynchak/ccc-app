@@ -109,7 +109,8 @@ export function MergeGroupsDialog({
           <DialogTitle>Об’єднати групи</DialogTitle>
           <DialogDescription className="break-words">
             Виберіть групу, яка збереже свою назву. Інші товари
-            перейдуть до неї.
+            перейдуть до неї. В очищеній назві залишиться лише спільна
+            частина артикулів.
           </DialogDescription>
         </DialogHeader>
 

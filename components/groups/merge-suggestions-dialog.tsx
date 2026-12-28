@@ -607,7 +607,8 @@ export function MergeSuggestionsDialog({
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Після об’єднання залишиться назва групи № {target.number}.
+              Після об’єднання залишиться назва групи № {target.number}{" "}
+              (в очищеній назві — лише спільна частина артикулів).
             </p>
 
             <div className="grid gap-3 sm:grid-cols-2">
