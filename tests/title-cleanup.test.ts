@@ -495,3 +495,31 @@ test("связка внутри составного цвета удаляетс
   const [result] = applyModelResults([input], []);
   assert.equal(result.title, "Светр Zara 18702 (6674)");
 });
+
+test("розмір після коми без пробілу прибирається окремо від слова", () => {
+  const title = normalizeTitleBeforeLlm(
+    "Спортивные брюки Beichen мужские свободного кроя с регулируемым низом,XXXL, Оливково-серый",
+  );
+  const labels = tokenizeTitle(title).map((token) =>
+    token === "XXXL," ? "size" : token === "Оливково-серый" ? "color" : "other",
+  );
+  const [result] = applyModelResults(
+    [{ id: "1", title }],
+    [{ id: "1", labels, confidence: 0.9 }],
+  );
+  assert.equal(
+    result.title,
+    "Спортивные брюки Beichen мужские свободного кроя с регулируемым низом",
+  );
+});
+
+test("нормалізація додає пробіл після коми, але не ділить числа", () => {
+  assert.equal(
+    normalizeTitleBeforeLlm("Брюки,50,Чорний"),
+    "Брюки, 50, Чорний",
+  );
+  assert.equal(
+    normalizeTitleBeforeLlm("Кросівки 603 40,5 (9)"),
+    "Кросівки 603 40,5 (9)",
+  );
+});

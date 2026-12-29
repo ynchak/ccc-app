@@ -92,9 +92,14 @@ function isServiceLabel(token: string): boolean {
  *
  * Удаляется только отдельное слово: «розмір», «розмір:», «(розмір)»,
  * «size», «колір:», «цвет», но не «розмірний» и не «кольоровий».
+ *
+ * После запятой без пробела добавляется пробел: «низом,XXXL» — иначе это
+ * один токен, и размер нельзя удалить отдельно от слова. Запятая между
+ * цифрами («40,5») не трогается.
  */
 export function normalizeTitleBeforeLlm(title: string): string {
   return unescapeTitle(title)
+    .replace(/(?<=\p{L}),(?=[\p{L}\d])|(?<=\d),(?=\p{L})/gu, ", ")
     .split(/\s+/)
     .filter(Boolean)
     .filter((token) => !isServiceLabel(token))
