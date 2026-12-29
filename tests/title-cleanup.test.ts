@@ -523,3 +523,25 @@ test("нормалізація додає пробіл після коми, ал
     "Кросівки 603 40,5 (9)",
   );
 });
+
+test("тире навколо видалених розміру й кольору прибираються", () => {
+  const title = "Поло З Коротким Рукавом Чоловіче Синє - CL1064089 - S - Синій";
+  const labels = tokenizeTitle(title).map((token) =>
+    token === "S" ? "size" : token.startsWith("Син") ? "color" : "other",
+  );
+  const [result] = applyModelResults(
+    [{ id: "1", title, size: "S", color: "Синій" }],
+    [{ id: "1", labels, confidence: 0.9 }],
+  );
+  assert.equal(
+    result.title,
+    "Поло З Коротким Рукавом Чоловіче - CL1064089",
+  );
+});
+
+test("прибираються лише зайві окремі тире", () => {
+  assert.equal(normalizeTitleAfterLlm("- Поло - - CL1064089 – —"), "Поло - CL1064089");
+  assert.equal(normalizeTitleAfterLlm("Поло - CL1064089 -, -"), "Поло - CL1064089");
+  assert.equal(normalizeTitleAfterLlm("Поло - abc-12"), "Поло - abc-12");
+  assert.equal(normalizeTitleAfterLlm("Футболка T-shirt — Nike"), "Футболка T-shirt — Nike");
+});
